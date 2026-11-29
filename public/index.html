@@ -258,6 +258,34 @@ u.up{color:#5df08a;text-decoration:none}u.dn{color:#ff6a5a;text-decoration:none}
 .admNote{margin:0;font-size:12px;line-height:1.55}.admInfo{margin:0;font-size:12.5px;line-height:1.6;color:#c7cfdb}
 .admMsg{padding:9px 18px;border-top:1px solid #262b34;background:#12151a;font-size:12.5px;color:#9fe0c8;min-height:18px}
 .admMsg.flash{animation:admFlash .9s}@keyframes admFlash{from{background:#1f3a31;color:#fff}to{background:#12151a}}
+/* ---- admin: gifts & gacha ---- */
+select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;color:#e6e9ef}
+.rpPanel.adm .gfBoxes button.on{background:#7a5a12;border-color:#ffc233;color:#fff3cf;box-shadow:0 0 0 1px #ffc23366}
+.admInfo .admTbl{margin-top:8px;border:1px solid #262b34}.gt0{color:#b9c2cc}.gt1{color:#4aa8ff}.gt2{color:#c26bff}.gt3{color:#ffc233}
+/* ---- gacha reveal popup (the player who receives a gacha prize) ---- */
+.gachaPop{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#000a 0%,#000e 75%);font-family:"Noto Sans Thai",Tahoma,sans-serif;color:#fff;cursor:pointer;animation:gcIn .25s ease-out;overflow:hidden}
+.gachaPop.out{opacity:0;transition:opacity .25s}@keyframes gcIn{from{opacity:0}}
+.gcBox{display:flex;flex-direction:column;align-items:center;gap:10px;position:relative;z-index:1}
+.gcHead{font-size:18px;font-weight:700;letter-spacing:1px;color:#e8edf5;text-shadow:0 2px 8px #000}
+.gcStage{position:relative;width:min(440px,92vw);height:300px;display:flex;align-items:center;justify-content:center}
+.gcCap{position:absolute;width:120px;height:160px;animation:gcShake .38s infinite}
+.gcCap i{position:absolute;left:0;width:120px;height:80px;display:block;border:3px solid #0007;box-sizing:border-box;transition:transform .55s ease-in,opacity .55s}
+.gcCap i:first-child{top:0;border-radius:60px 60px 0 0;background:linear-gradient(#fff6,#fff0 60%),var(--bc)}
+.gcCap i:last-child{bottom:0;border-radius:0 0 60px 60px;background:linear-gradient(#fff,#cdd5df)}
+.gachaPop.open .gcCap{animation:none}.gachaPop.open .gcCap i:first-child{transform:translate(-110px,-170px) rotate(-55deg);opacity:0}.gachaPop.open .gcCap i:last-child{transform:translate(110px,170px) rotate(55deg);opacity:0}
+@keyframes gcShake{0%,100%{transform:rotate(-8deg) translateY(0)}25%{transform:rotate(8deg) translateY(-8px)}50%{transform:rotate(-5deg) translateY(0)}75%{transform:rotate(6deg) translateY(-5px)}}
+.gcRev{position:relative;opacity:0;transform:scale(.3);text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.gachaPop.open .gcRev{animation:gcPop .7s cubic-bezier(.2,1.5,.4,1) forwards}@keyframes gcPop{to{opacity:1;transform:scale(1)}}
+.gcIc{font-size:88px;line-height:1.05;filter:drop-shadow(0 0 22px var(--tc))}
+.gcTier{font-size:19px;font-weight:800;letter-spacing:3px}
+.gcTtl{font-size:30px;font-weight:800;text-shadow:0 0 18px var(--tc),0 2px 6px #000;max-width:92vw}
+.gcSub{font-size:14px;color:#c4ccd8}.gcNote{font-size:12.5px;color:#ffd96a;max-width:380px;margin-top:4px}
+.gcHint{font-size:12px;color:#7f8897}
+.gachaPop::before{content:'';position:absolute;left:50%;top:50%;width:700px;height:700px;margin:-350px 0 0 -350px;border-radius:50%;background:radial-gradient(circle,var(--tc) 0%,transparent 62%);opacity:0;pointer-events:none}
+.gachaPop.open::before{animation:gcGlow 1.8s ease-out}.gachaPop.t2.open::before,.gachaPop.t3.open::before{animation:gcGlow 2.6s ease-out}
+@keyframes gcGlow{0%{opacity:0;transform:scale(.3)}20%{opacity:.6}100%{opacity:0;transform:scale(1.35)}}
+.gachaPop.t3::after{content:'';position:absolute;left:50%;top:50%;width:1100px;height:1100px;margin:-550px 0 0 -550px;background:repeating-conic-gradient(from 0deg,#ffc23333 0 7deg,transparent 7deg 20deg);border-radius:50%;opacity:0;pointer-events:none;-webkit-mask:radial-gradient(circle,#000 10%,transparent 65%);mask:radial-gradient(circle,#000 10%,transparent 65%)}
+.gachaPop.t3.open::after{opacity:1;animation:gcSpin 14s linear infinite;transition:opacity .6s}@keyframes gcSpin{to{transform:rotate(360deg)}}
 </style></head><body><canvas id="game"></canvas>
 <div id="hud" class="hidden">
   <div id="topright"><div id="clock"></div><div id="money">$0</div><div id="stars"><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="weapon"><span id="wname"></span><b id="wammo"></b></div></div>
@@ -8115,8 +8143,9 @@ const Net = {
       case 'kill': this.onKill(m); break;
       case 'chat': this.addChat(m); break;
       case 'gift': RP.receiveGift(m); break;
+      case 'grant': RP.receiveGrant(m); break;
       case 'vault': this.vaultPut(this.name, m.v); break;
-      case 'adm': this.admin = !!m.on; AdminUI.sync(); if (m.on) this.addChat({ sys: 1, m: '🛡 โหมดแอดมินเปิดอยู่ — กด F8 เปิดหน้าจอแอดมิน' }); break;
+      case 'adm': this.admin = !!m.on; AdminUI.sync(); if (m.on) this.addChat({ sys: 1, m: '🛡 โหมดแอดมินเปิดอยู่ — แตะปุ่ม Alt เปิดหน้าจอแอดมิน' }); break;
       case 'alist': AdminUI.onList(m); break;
       case 'strip': AdminUI.strip(); break;
       case 'join': this.info.set(m.p.id, m.p); break;
@@ -9054,29 +9083,38 @@ const RPWorld = {
 
 // ---- 07f_admin.js
 // ================================================================
-//  ADMIN — in-game admin panel (F8). Shown only to accounts the server marked as admin ({t:'adm'} / welcome.admin).
+//  ADMIN — in-game admin panel (tap Alt). Shown only to accounts the server marked as admin ({t:'adm'} / welcome.admin).
 //  Every button just sends an ordinary chat command (/kick, /ban, /time ...), so the server stays the only authority.
 // ================================================================
 const AdminUI = {
-  tab: 'players', list: null, filter: '', isOpen: false, busy: false, armed: null, editing: false, timer: 0, R: null,
-  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }],
+  tab: 'players', gx: null, giftTo: '', gbox: 'bronze', gbusy: false, list: null, filter: '', isOpen: false, busy: false, armed: null, editing: false, timer: 0, R: null,
+  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'gift', label: '🎁 ของขวัญ & กาชา' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }],
   init() {
-    this.badge = hx('div', 'admBadge hidden', '🛡 ADMIN · กด F8'); document.body.appendChild(this.badge);
+    this.badge = hx('div', 'admBadge hidden', '🛡 ADMIN · แตะ Alt'); document.body.appendChild(this.badge);
+    // Alt: a quick tap opens/closes the panel. Holding Alt (slow walk) or using it as a modifier (Alt+Shift, Alt+Tab, Alt+click) does nothing here.
+    let t = 0, used = false; const isAlt = e => e.code === 'AltLeft' || e.code === 'AltRight';
     window.addEventListener('keydown', e => {
-      if (e.code !== 'F8' || this.isOpen) return; // while open, RPUI closes the panel on F8 / Esc
-      if (!Net.online || !Net.admin || Game.state !== 'play' || Net.chatOpen || RPUI.open) return;
-      const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; e.preventDefault(); this.show();
-    });
+      if (isAlt(e)) { if (!Net.admin) return; if (!e.repeat) { t = e.timeStamp || performance.now(); used = e.shiftKey || e.ctrlKey || e.metaKey; } e.preventDefault(); return; }
+      if (t) used = true;
+    }, true);
+    window.addEventListener('mousedown', () => { if (t) used = true; }, true);
+    window.addEventListener('blur', () => { t = 0; });
+    // event timestamps (not the time the handler runs), so a laggy frame between keydown and keyup can't turn a tap into a "hold"
+    window.addEventListener('keyup', e => {
+      if (!isAlt(e) || !Net.admin) return; e.preventDefault(); const ok = t && !used && (e.timeStamp || performance.now()) - t < 350; t = 0; if (!ok) return;
+      if (this.isOpen) { RPUI.hide(); return; }
+      if (!Net.online || Game.state !== 'play' || Net.chatOpen || RPUI.open) return; const el = e.target; if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return; this.show();
+    }, true);
     const ac = Net.addChat; Net.addChat = function (m) { const r = ac.apply(this, arguments); if (m && m.sys && AdminUI.isOpen) AdminUI.say(m.m); return r; }; // server replies to commands land in the panel too
     setInterval(() => { this.badge.classList.toggle('hidden', !(Net.online && Net.admin)); if (!Net.admin && this.isOpen) RPUI.hide(); }, 800);
   },
   sync() { this.badge.classList.toggle('hidden', !(Net.online && Net.admin)); if (!Net.admin && this.isOpen) RPUI.hide(); },
   show() {
     if (RPUI.open) return; this.isOpen = true; this.list = null; this.armed = null; this.editing = false;
-    RPUI.show({ cls: 'adm', key: 'F8', title: '', onClose: () => { this.isOpen = false; clearInterval(this.timer); }, render: B => this.render(B) });
+    RPUI.show({ cls: 'adm', key: 'NoKey', title: '', onClose: () => { this.isOpen = false; clearInterval(this.timer); }, render: B => this.render(B) });
     this.poll(); clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 2500);
   },
-  poll() { if (this.isOpen) Net.send({ t: 'alist' }); },
+  poll() { if (this.isOpen) Net.send(this.gx ? { t: 'alist' } : { t: 'alist', g: 1 }); },
   cmd(s) { if (this.busy) { this.say('รอสักครู่ แล้วลองใหม่...'); return false; } this.busy = true; setTimeout(() => { this.busy = false; }, 700); Net.send({ t: 'chat', m: s }); this.say('ส่งคำสั่ง ' + s.split(' ')[0] + ' ...'); setTimeout(() => this.poll(), 500); return true; },
   say(t) { if (!this.R) return; const m = this.R.querySelector('.admMsg'); if (m) { m.textContent = t; m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash'); } },
   // two-step button: the first click arms it, the second (within 3 s) runs it
@@ -9100,12 +9138,12 @@ const AdminUI = {
     s.textContent = L ? 'ออนไลน์ ' + L.p.length + '/' + mx + '  ·  บัญชีทั้งหมด ' + L.n + '  ·  ปืน epoch ' + L.ep : 'กำลังโหลด...';
   },
   onList(m) {
-    this.list = m; if (!this.isOpen || !this.R) return; this.drawStat();
-    if (this.tab === 'players' && !this.editing) this.drawPlayers(); else if (this.tab === 'guns') this.drawGunInfo(); else if (this.tab === 'acc') this.drawNames();
+    this.list = m; if (m.g) this.gx = m.g; if (!this.isOpen || !this.R) return; this.drawStat();
+    if (this.tab === 'gift') this.drawGift(); else if (this.tab === 'players' && !this.editing) this.drawPlayers(); else if (this.tab === 'guns') this.drawGunInfo(); else if (this.tab === 'acc') this.drawNames();
   },
   drawTab() {
     const Bd = this.R.querySelector('.admBody'); Bd.innerHTML = ''; Bd.scrollTop = 0; this.body = Bd;
-    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else this.tabGuns(Bd);
+    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'gift') this.tabGift(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else this.tabGuns(Bd);
   },
   // ---------------------------------------------------------------- players
   tabPlayers(Bd) {
@@ -9177,6 +9215,52 @@ const AdminUI = {
     this.drawNames();
   },
   drawNames() { const d = this.R && this.R.querySelector('#admNames'); if (!d || !this.list) return; d.innerHTML = this.list.p.map(p => '<option value="' + escH(p.name) + '">').join(''); },
+  // ---------------------------------------------------------------- gifts & gacha (online players only — the server validates every grant)
+  grant(spec) {
+    if (!this.giftTo) { this.say('เลือกผู้รับก่อน'); return false; }
+    if (this.gbusy) { this.say('รอสักครู่ แล้วลองใหม่...'); return false; } this.gbusy = true; setTimeout(() => { this.gbusy = false; }, 450);
+    Net.send(Object.assign({ t: 'agrant', to: this.giftTo }, spec)); this.say('กำลังส่ง...'); setTimeout(() => this.poll(), 700); return true;
+  },
+  gbtn(btn, fn) { // one click for a single player; when it goes to everybody the button asks for a second click
+    btn.onclick = () => {
+      Sound.click(); if (this.giftTo !== 'all') { fn(); return; }
+      if (btn._armed) { clearTimeout(btn._t); btn._armed = false; btn.classList.remove('arm'); btn.innerHTML = btn._o; fn(); return; }
+      btn._o = btn.innerHTML; btn._armed = true; btn.classList.add('arm'); btn.innerHTML = 'ยืนยัน · ทุกคน?'; btn._t = setTimeout(() => { btn._armed = false; btn.classList.remove('arm'); btn.innerHTML = btn._o; }, 3000);
+    };
+  },
+  tabGift(Bd) {
+    const card = (t, html) => { const c = hx('div', 'admCard', '<h4>' + t + '</h4>' + html); Bd.appendChild(c); return c; };
+    card('🎯 ผู้รับ', '<div class="admRow"><select class="admIn wide" id="gfTo"></select></div><p class="admNote">แจกได้เฉพาะผู้เล่นที่ออนไลน์อยู่ · ถ้าเลือก "ทุกคน" ปุ่มจะขอให้กดยืนยันอีกครั้ง · ของที่แจกไม่ถูกนับเป็นการโกง</p>');
+    const c1 = card('💵 ให้เงิน', '<div class="admRow"><input class="admIn" id="gfMoney" inputmode="numeric" maxlength="9" value="10000" autocomplete="off"><button class="ok">💵 ให้เงิน</button></div><div class="admRow q"><button data-v="1000">$1,000</button><button data-v="10000">$10,000</button><button data-v="100000">$100,000</button><button data-v="1000000">$1,000,000</button></div>');
+    const mi = c1.querySelector('#gfMoney'); c1.querySelectorAll('.q button').forEach(b => { b.onclick = () => { mi.value = b.dataset.v; Sound.click(); }; });
+    this.gbtn(c1.querySelector('.ok'), () => { const n = parseInt(mi.value.replace(/[^0-9]/g, ''), 10); if (!(n >= 1 && n <= 10000000)) { this.say('จำนวนเงินต้องอยู่ระหว่าง 1 – 10,000,000'); return; } this.grant({ k: 'money', n }); });
+    const ids = Object.keys(RP.I).sort((a, b) => INV_CATS.indexOf(RP.I[a].c) - INV_CATS.indexOf(RP.I[b].c) || RP.I[a].p - RP.I[b].p);
+    const c2 = card('📦 เสกไอเท็ม', '<div class="admRow"><select class="admIn wide" id="gfItem">' + ids.map(k => '<option value="' + k + '">' + escH(RP.I[k].ic + ' ' + RP.I[k].n + ' · ' + fmtM(RP.I[k].p)) + '</option>').join('') + '</select><input class="admIn" id="gfQty" inputmode="numeric" maxlength="3" value="1" style="width:64px" autocomplete="off"><button class="ok">📦 เสกให้</button></div><p class="admNote">ถ้ากระเป๋าผู้รับเต็ม ระบบจะใส่เท่าที่ได้ — ส่วนที่เหลือเซิร์ฟเวอร์จะแจ้งให้คุณทราบ</p>');
+    this.gbtn(c2.querySelector('.ok'), () => { const n = parseInt(c2.querySelector('#gfQty').value, 10) || 1; this.grant({ k: 'item', id: c2.querySelector('#gfItem').value, n: clamp(n, 1, 999) }); });
+    const cars = Object.keys(RPD.cars).filter(k => CarTypes[k]).sort((a, b) => RPD.cars[a].price - RPD.cars[b].price);
+    const c3 = card('🚗 ให้รถ', '<div class="admRow"><select class="admIn wide" id="gfCar">' + cars.map(k => '<option value="' + k + '">' + escH(CarTypes[k].name + ' · ' + fmtM(RPD.cars[k].price)) + '</option>').join('') + '</select><button class="ok">🚗 ให้รถ</button></div><p class="admNote">รถเข้าโรงรถของผู้รับ (เก็บได้สูงสุด 12 คัน — ถ้าเต็มจะไม่ส่ง)</p>');
+    this.gbtn(c3.querySelector('.ok'), () => this.grant({ k: 'car', car: c3.querySelector('#gfCar').value }));
+    const c4 = card('🔫 ให้อาวุธ', '<div class="admRow q">' + Object.keys(GRANT_W).map(k => '<button data-w="' + k + '">' + escH(GRANT_W[k]) + '</button>').join('') + '</div>');
+    c4.querySelectorAll('button').forEach(b => this.gbtn(b, () => this.grant({ k: 'weapon', w: b.dataset.w })));
+    const c5 = card('🎰 กาชา — สุ่มให้ผู้เล่น', '<div class="admRow q gfBoxes"><button data-b="bronze">🥉 ตู้ทองแดง</button><button data-b="silver">🥈 ตู้เงิน</button><button data-b="gold">🥇 ตู้ทอง</button></div><div class="admRow"><button class="gm">🎰 กาชาเงิน</button><button class="gc">🎰 กาชารถ</button></div><div class="admInfo" id="gfOdds"></div>');
+    const bx = c5.querySelectorAll('.gfBoxes button'), paint = () => { bx.forEach(b => b.classList.toggle('on', b.dataset.b === this.gbox)); this.drawGift(); };
+    bx.forEach(b => { b.onclick = () => { this.gbox = b.dataset.b; Sound.click(); paint(); }; });
+    this.gbtn(c5.querySelector('.gm'), () => this.grant({ k: 'gmoney', box: this.gbox })); this.gbtn(c5.querySelector('.gc'), () => this.grant({ k: 'gcar', box: this.gbox }));
+    Bd.querySelectorAll('input,select').forEach(i => i.addEventListener('keydown', e => e.stopPropagation()));
+    const sel = Bd.querySelector('#gfTo'); sel.onchange = () => { this.giftTo = sel.value; };
+    paint();
+  },
+  drawGift() {
+    const R = this.R, sel = R && R.querySelector('#gfTo'); if (!sel) return; const L = this.list;
+    const opts = [['', '— เลือกผู้รับ —'], ['all', '👥 ทุกคนที่ออนไลน์' + (L ? ' (' + L.p.length + ' คน)' : '')]].concat(L ? L.p.slice().sort((a, b) => a.id - b.id).map(p => [p.name, p.name + (p.id === Net.id ? ' (คุณ)' : '')]) : []);
+    const sig = opts.map(o => o[0] + '|' + o[1]).join('\n'); if (sel._sig !== sig) { sel._sig = sig; sel.innerHTML = ''; for (const o of opts) { const e = hx('option', '', escH(o[1])); e.value = o[0]; sel.appendChild(e); } }
+    if (this.giftTo && !opts.some(o => o[0] === this.giftTo)) this.giftTo = ''; sel.value = this.giftTo;
+    const info = R.querySelector('#gfOdds'); if (!info) return; const g = this.gx; if (!g) { info.textContent = 'กำลังโหลดอัตราสุ่ม...'; return; }
+    const b = g.box[this.gbox] || g.box.bronze, pc = w => { const t = w.reduce((a, c) => a + c, 0); return w.map(v => (Math.round(v / t * 1000) / 10) + '%'); }, pm = pc(b.mw), pcar = pc(b.cw);
+    let h = '<table class="admTbl"><thead><tr><th>ระดับ</th><th>กาชาเงิน</th><th>กาชารถ</th></tr></thead><tbody>';
+    for (let i = 0; i < 4; i++) h += '<tr><td><b class="gt' + i + '">' + g.tiers[i] + '</b></td><td>' + pm[i] + ' · ' + fmtM(b.mr[i][0]) + (b.mr[i][1] > b.mr[i][0] ? ' – ' + fmtM(b.mr[i][1]) : '') + '</td><td>' + pcar[i] + ' · <span class="dim">' + escH(g.cars[i].map(t => CarTypes[t] ? CarTypes[t].name : t).join(', ')) + '</span></td></tr>';
+    info.innerHTML = '<span class="dim">อัตราสุ่มของตู้' + escH(b.n) + ' (เซิร์ฟเวอร์เป็นคนสุ่ม — ผู้รับจะเห็นแอนิเมชันเปิดกาชา)</span>' + h + '</tbody></table>';
+  },
   // ---------------------------------------------------------------- guns
   tabGuns(Bd) {
     const c = hx('div', 'admCard', '<h4>🔫 ลบปืนทุกบัญชีตอนนี้</h4><p class="admNote">ผู้เล่นที่ออนไลน์จะถูกลบปืนทันที ส่วนบัญชีที่ออฟไลน์หรือกู้จากสำเนาในเครื่อง จะถูกลบตอนล็อกอินครั้งถัดไป ผู้เล่นซื้อปืนใหม่ได้ตามปกติหลังจากนั้น</p><div class="admRow"><button class="allguns">🔫 ลบปืนทุกบัญชี</button></div><p class="admInfo"></p>');
@@ -9192,6 +9276,51 @@ const AdminUI = {
     const P = Game.player; if (!P) return; P.weapons = { fists: { mag: 0, reserve: 0 } }; try { P.equip('fists'); } catch (e) { P.cur = 'fists'; P.weaponKey = 'fists'; }
     Game.notify('🔫 ปืนทั้งหมดถูกแอดมินลบออกจากบัญชีของคุณ', 'info'); Net.saveProfile(); if (RPUI.open && RPUI.cfg && RPUI.cfg.cls === 'inv') RPUI.render();
   },
+};
+
+// ---- 07g_grant.js
+// ================================================================
+//  GRANTS — things an admin gives this player (money / items / cars / weapons / gacha) and the gacha reveal popup.
+//  The server pushes {t:'grant'} and credits the value to the account, so the anti-cheat never mistakes it for cheating.
+// ================================================================
+const GRANT_W = { bat: 'ไม้เบสบอล', pistol: 'ปืนพก', smg: 'SMG', shotgun: 'ช็อตกัน', rifle: 'ปืนไรเฟิล' };
+const GACHA_TIER = [{ n: 'ธรรมดา', c: '#b9c2cc' }, { n: 'หายาก', c: '#4aa8ff' }, { n: 'อีพิค', c: '#c26bff' }, { n: 'ตำนาน', c: '#ffc233' }];
+const GACHA_BOX = { bronze: { n: 'ทองแดง', c: '#c98a55' }, silver: { n: 'เงิน', c: '#cfd8e3' }, gold: { n: 'ทอง', c: '#ffd04a' } };
+RP.receiveGrant = function (m) {
+  const P = Game.player; if (!m || typeof m !== 'object' || !P) return;
+  let ic = '🎁', title = '', sub = '', note = '';
+  if (m.k === 'money') {
+    const n = Math.max(0, Math.min(10000000, Math.floor(+m.n) || 0)); if (!n) return;
+    Game.money = Math.min(99999999, Game.money + n); ic = '💵'; title = fmtM(n); sub = 'เงินสด';
+  } else if (m.k === 'item') {
+    const it = this.I[m.id]; if (!it) return; const want = Math.max(1, Math.min(999, Math.floor(+m.n) || 1)), got = this.add(m.id, want);
+    if (got < want) { const cash = Math.round(it.p * (want - got)); Game.money += cash; note = 'กระเป๋าเต็ม — อีก ' + (want - got) + ' ชิ้นถูกแปลงเป็นเงิน ' + fmtM(cash); }
+    ic = it.ic || '📦'; title = it.n + (got ? ' x' + got : ''); sub = 'ไอเท็ม';
+  } else if (m.k === 'car') {
+    const T = CarTypes[m.car]; if (!T || !RPD.cars[m.car]) return;
+    if (this.cars.length >= 12) { const cash = Math.round(RPD.cars[m.car].price * RPD.carResale); Game.money += cash; note = 'โรงรถเต็ม — แปลง ' + T.name + ' เป็นเงิน ' + fmtM(cash); ic = '💵'; title = fmtM(cash); sub = 'เงินสด (แทน ' + T.name + ')'; }
+    else { const cols = T.colors && T.colors.length ? T.colors : [0xffffff]; this.addCar(m.car, cols[Math.floor(Math.random() * cols.length)]); ic = '🚗'; title = T.name; sub = 'รถใหม่ — อยู่ในโรงรถของคุณ'; }
+  } else if (m.k === 'weapon') {
+    if (!WeaponDefs[m.w] || !GRANT_W[m.w]) return; P.giveWeapon(m.w); ic = '🔫'; title = GRANT_W[m.w]; sub = 'อาวุธ';
+  } else return;
+  Sound.pass(); this.persist(); setTimeout(() => { try { Net.saveProfile(); } catch (e) { } }, 2300); // the server accepts one save per 2 s
+  if (RPUI.open && RPUI.cfg && (RPUI.cfg.cls === 'inv' || RPUI.cfg.cls === 'phone')) { try { RPUI.render(); } catch (e) { } }
+  if (m.gacha && typeof m.gacha === 'object') GachaUI.show({ ic, title, sub, note, tier: Math.max(0, Math.min(3, m.gacha.tier | 0)), box: m.gacha.box, kind: m.gacha.kind });
+  else { Game.notify('🎁 ' + (m.from ? m.from + ' ให้ ' : 'ได้รับ ') + ic + ' ' + title, 'cash'); if (note) Game.notify(note, 'info'); }
+};
+const GachaUI = {
+  el: null, t1: 0, t2: 0,
+  show(r) {
+    this.close(true); const T = GACHA_TIER[r.tier] || GACHA_TIER[0], B = GACHA_BOX[r.box] || GACHA_BOX.bronze;
+    const el = this.el = hx('div', 'gachaPop t' + r.tier, '<div class="gcBox"><div class="gcHead">🎰 กาชา' + (r.kind === 'car' ? 'รถ' : 'เงิน') + ' · ตู้<b style="color:' + B.c + '">' + B.n + '</b></div>'
+      + '<div class="gcStage"><div class="gcCap" style="--bc:' + B.c + '"><i></i><i></i></div><div class="gcRev"><div class="gcIc">' + escH(r.ic) + '</div><div class="gcTier" style="color:' + T.c + '">★ ' + T.n.toUpperCase() + ' ★</div><div class="gcTtl">' + escH(r.title) + '</div><div class="gcSub">' + escH(r.sub || '') + '</div>' + (r.note ? '<div class="gcNote">' + escH(r.note) + '</div>' : '') + '</div></div>'
+      + '<div class="gcHint">คลิกเพื่อปิด</div></div>');
+    document.body.appendChild(el); el.style.setProperty('--tc', T.c); el.onclick = () => this.close();
+    for (let i = 0; i < 6; i++) setTimeout(() => { if (this.el === el && Sound.click) Sound.click(); }, 150 + i * 190);
+    this.t1 = setTimeout(() => { if (this.el !== el) return; el.classList.add('open'); if (r.tier >= 2) Sound.pass(); else Sound.pickup(); }, 1350);
+    this.t2 = setTimeout(() => this.close(), 12000);
+  },
+  close() { clearTimeout(this.t1); clearTimeout(this.t2); const e = this.el; this.el = null; if (e) { e.classList.add('out'); setTimeout(() => e.remove(), 250); } },
 };
 
 // ---- 08_ui.js

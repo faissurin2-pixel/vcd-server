@@ -124,6 +124,7 @@ function cleanRP(o, old) {
 }
 function rpWorth(rp, money) { let v = money; for (const k in rp.inv) v += RPD.items[k].p * rp.inv[k]; for (const c of rp.cars) v += RPD.cars[c.t].price * RPD.carResale; return v; }
 function bankOf(u) { const now = Date.now(), b = u.bank || (u.bank = { t: now, tokens: 40000 }); b.tokens = Math.min(RP_BANK * 2, b.tokens + (now - b.t) / 1000 * RP_RATE); b.t = now; return b; }
+const CREDIT_TTL = 30 * 60 * 1000;
 function sanitizeProfile(u, p) {
   const old = u.profile, out = Object.assign({}, old); if (!p || typeof p !== 'object') return old;
   const now = Date.now(), b = u.bank || (u.bank = { t: now, tokens: 40000 }); b.tokens = Math.min(RP_BANK, b.tokens + (now - b.t) / 1000 * RP_RATE); b.t = now;
@@ -131,7 +132,9 @@ function sanitizeProfile(u, p) {
   if (!newRP) { u.sus = (u.sus || 0) + 1; log('! bag overweight for', u.name); newRP = oldRP; m = old.money; }
   else {
     const grant = (!oldRP.st && newRP.st) ? RPD.starter.money + RPD.cars[RPD.starter.car].price * RPD.carResale : 0;
-    const rise = rpWorth(newRP, m) - rpWorth(oldRP, old.money) - grant;
+    let rise = rpWorth(newRP, m) - rpWorth(oldRP, old.money) - grant;
+    if (u.credit > 0 && now - (u.creditT || 0) > CREDIT_TTL) u.credit = 0; // an unclaimed admin grant does not stay valid forever
+    if (rise > 0 && u.credit > 0) { const use = Math.min(u.credit, rise); u.credit -= use; rise -= use; } // admin grants are spent first, so they never eat the normal earning allowance
     if (rise > 0) { if (rise > b.tokens + 1) { u.sus = (u.sus || 0) + 1; log('! net-worth clamp for', u.name, '+' + Math.round(rise), '(allowed ' + Math.floor(b.tokens) + ')'); newRP = oldRP; m = old.money; } else b.tokens -= rise; } else if (rise < 0 && u.giftDebt > 0) { const rf = Math.min(u.giftDebt, -rise); u.giftDebt -= rf; b.tokens += rf; } // gifts: the giver's allowance was debited when the gift was sent; it comes back as the bag really gets lighter
     // XP can only rise at a human pace (a rare jewel craft is ~60 XP) — otherwise the work card tiers could be faked
     const dx = newRP.xp - oldRP.xp; if (dx > 0) { const bx = u.xpBank || (u.xpBank = { t: now, v: 1500 }); bx.v = Math.min(4000, bx.v + (now - bx.t) / 1000 * 25); bx.t = now; if (dx > bx.v + 1) { newRP = Object.assign({}, newRP, { xp: oldRP.xp, card: Math.min(newRP.card, oldRP.card) }); u.sus = (u.sus || 0) + 1; log('! xp clamp for', u.name); } else bx.v -= dx; }
@@ -290,10 +293,68 @@ function onMessage(c, raw) {
     }
     case 'save': { if (now - c.lastSave < 2000) return; c.lastSave = now; sanitizeProfile(c.u, m.p); if (now < (c.stripUntil || 0)) stripWeapons(c.u); if (now - (c.lastVault || 0) > 3000) { c.lastVault = now; send(c, { t: 'vault', v: vaultOf(c.u) }); } break; }
     case 'alist': { if (!isAdminC(c) || now - (c.lastAl || 0) < 800) return; c.lastAl = now;
-      send(c, { t: 'alist', n: Object.keys(Store.db.users).length, ep: cfg.weaponEpoch, p: [...clients.values()].map(o => { const pr = o.u.profile; return { id: o.id, name: o.name, ping: o.ping | 0, money: Math.floor(pr.money || 0), w: Object.keys(pr.weapons || {}), mu: o.muted ? 1 : 0, k: pr.pvpKills | 0, d: pr.pvpDeaths | 0, ps: pr.playSec | 0, adm: isAdminC(o) ? 1 : 0 }; }) }); break; }
+      send(c, { t: 'alist', n: Object.keys(Store.db.users).length, ep: cfg.weaponEpoch, g: m.g ? { box: GBOX, cars: GCARS, tiers: TIER_TH } : undefined, p: [...clients.values()].map(o => { const pr = o.u.profile; return { id: o.id, name: o.name, ping: o.ping | 0, money: Math.floor(pr.money || 0), w: Object.keys(pr.weapons || {}), mu: o.muted ? 1 : 0, k: pr.pvpKills | 0, d: pr.pvpDeaths | 0, ps: pr.playSec | 0, adm: isAdminC(o) ? 1 : 0 }; }) }); break; }
+    case 'agrant': { if (!isAdminC(c) || now - (c.lastGr || 0) < 400) return; c.lastGr = now; adminGrant(c, m); break; } // structured admin grant from the panel (no chat rate limit, still admin-only)
     case 'pg': { if (m.n === c.pgN && c.pgT) { c.ping = Math.round(now - c.pgT); c.pgT = 0; } break; }
     case 'bye': { c.ws.close(); break; }
   }
+}
+// ---------------------------------------------------------------- admin grants: money / items / cars / weapons / gacha
+// The client keeps its own bag and wallet, so a grant is pushed to the (online) player, and its value is added to a one-off
+// "credit" that the net-worth check spends first (sanitizeProfile) — a grant can therefore never be mistaken for cheating.
+const CAR_NAMES = { fiat: 'Fiat Linea', sedan: 'Sedan', willys: 'Willys Jeep', van: 'Van', triton: 'Triton', suv: 'SUV', muscle: 'Muscle', mustang: 'Mustang GT', sports: 'Sports', skyline: 'Skyline R34', m1: 'BMW M1', m1t: 'M1 Turbo', testarossa: 'Testarossa' };
+const GRANT_WEAPONS = { bat: 'ไม้เบสบอล', pistol: 'ปืนพก', smg: 'SMG', shotgun: 'ช็อตกัน', rifle: 'ปืนไรเฟิล' };
+const TIER_TH = ['ธรรมดา', 'หายาก', 'อีพิค', 'ตำนาน'];
+// gacha boxes: odds per tier [common, rare, epic, legend] for money and for cars, plus the cash range of each tier
+const GBOX = {
+  bronze: { n: 'ทองแดง', mw: [60, 30, 9, 1], cw: [70, 25, 4.5, 0.5], mr: [[1000, 3000], [3000, 8000], [8000, 20000], [40000, 60000]] },
+  silver: { n: 'เงิน', mw: [50, 32, 14, 4], cw: [40, 40, 17, 3], mr: [[5000, 15000], [15000, 40000], [40000, 100000], [150000, 250000]] },
+  gold: { n: 'ทอง', mw: [40, 35, 20, 5], cw: [10, 35, 40, 15], mr: [[30000, 80000], [80000, 200000], [200000, 500000], [500000, 1000000]] },
+};
+const GCARS = [['fiat', 'sedan', 'willys', 'van'], ['triton', 'suv', 'muscle', 'mustang'], ['sports', 'skyline'], ['m1', 'm1t', 'testarossa']].map(a => a.filter(t => RPD.cars[t]));
+const rnd = () => crypto.randomInt(0, 1000000000) / 1e9;
+const pickW = w => { let r = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return i; return w.length - 1; };
+const money$ = n => '$' + Math.round(n).toLocaleString('en-US');
+function findItem(q) { q = String(q || '').trim(); if (RPD.items[q]) return q; const l = q.toLowerCase(); for (const k in RPD.items) if (k.toLowerCase() === l || RPD.items[k].n === q) return k; for (const k in RPD.items) if (l.length >= 2 && RPD.items[k].n.toLowerCase().includes(l)) return k; return null; }
+function bagRoom(rp, id) { const it = RPD.items[id]; if (it.unique) return rp.inv[id] ? 0 : 1; if (!it.w) return 99999; let wt = 0, cap = RPD.bag.base; for (const k in rp.inv) { wt += RPD.items[k].w * rp.inv[k]; if (RPD.items[k].bag) cap += RPD.items[k].bag; } return Math.max(0, Math.floor((cap - wt + 1e-6) / it.w)); }
+function grantLabel(g) { return g.k === 'money' ? money$(g.n) : g.k === 'item' ? RPD.items[g.id].n + ' x' + g.n : g.k === 'car' ? CAR_NAMES[g.car] || g.car : GRANT_WEAPONS[g.w] || g.w; }
+function deliver(t, g, from, gacha) { // t = an online client. Returns null when delivered, otherwise the reason it could not be
+  const u = t.u, now = Date.now(), pr = u.profile, rp = pr.rp || emptyRP(); let val = 0;
+  if (g.k === 'money') { g.n = Math.min(g.n, 99999999 - Math.floor(pr.money || 0)); if (g.n < 1) return 'กระเป๋าเงินเต็ม'; val = g.n; }
+  else if (g.k === 'item') { g.n = Math.min(g.n, bagRoom(rp, g.id)); if (g.n < 1) return 'กระเป๋าเต็ม'; val = RPD.items[g.id].p * g.n; }
+  else if (g.k === 'car') { if (rp.cars.length >= 12) return 'โรงรถเต็ม (12 คัน)'; val = RPD.cars[g.car].price * RPD.carResale; }
+  else if (g.k === 'weapon') { t.stripUntil = 0; }
+  else return 'ชนิดของไม่ถูกต้อง';
+  if (u.credit > 0 && now - (u.creditT || 0) > CREDIT_TTL) u.credit = 0;
+  if (val > 0) { u.credit = Math.min(1e9, (u.credit || 0) + val); u.creditT = now; Store.mark(); }
+  send(t, Object.assign({ t: 'grant', from: from || '' }, g, gacha ? { gacha } : {})); return null;
+}
+function adminGrant(c, s) {
+  if (!isAdminC(c) || !s || typeof s !== 'object') return; const k = String(s.k || ''), to = String(s.to || '').trim();
+  const T = to.toLowerCase() === 'all' || to === '*' ? [...clients.values()] : [byName(to)].filter(Boolean);
+  if (!T.length) return sys('ไม่พบผู้เล่นที่ออนไลน์ชื่อ "' + cleanText(to, 20) + '" (แจกของได้เฉพาะคนที่ออนไลน์อยู่)', c);
+  const box = GBOX[s.box] ? s.box : 'bronze', B = GBOX[box], gacha = k === 'gmoney' || k === 'gcar'; let base = null;
+  if (k === 'money') { const n = Math.floor(num(s.n)); if (!(n >= 1 && n <= 10000000)) return sys('จำนวนเงินต้อง 1 – 10,000,000', c); base = { k: 'money', n }; }
+  else if (k === 'item') { const id = findItem(s.id); if (!id) return sys('ไม่พบไอเท็มนี้ (ใช้รหัสหรือชื่อไทย เช่น bread / ขนมปัง)', c); const n = RPD.items[id].unique ? 1 : clamp(Math.floor(num(s.n, 1)), 1, 999); base = { k: 'item', id, n }; }
+  else if (k === 'car') { if (!RPD.cars[s.car]) return sys('ไม่พบรถรุ่นนี้ — รุ่นที่มี: ' + Object.keys(RPD.cars).join(', '), c); base = { k: 'car', car: s.car }; }
+  else if (k === 'weapon') { if (!GRANT_WEAPONS[s.w]) return sys('ไม่พบอาวุธนี้ — มี: ' + Object.keys(GRANT_WEAPONS).join(', '), c); base = { k: 'weapon', w: s.w }; }
+  else if (!gacha) return sys('คำสั่งแจกของไม่ถูกต้อง', c);
+  let ok = 0, lastLabel = ''; const bad = [], best = { tier: -1 };
+  for (const t of T) {
+    let g, gc = null;
+    if (k === 'gmoney') { const ti = pickW(B.mw), r = B.mr[ti]; g = { k: 'money', n: Math.round((r[0] + rnd() * (r[1] - r[0])) / 100) * 100 }; gc = { box, tier: ti, kind: 'money' }; }
+    else if (k === 'gcar') { const ti = pickW(B.cw), pool = GCARS[ti].length ? GCARS[ti] : GCARS[0], tt = pool[crypto.randomInt(0, pool.length)]; g = { k: 'car', car: tt }; gc = { box, tier: ti, kind: 'car' }; }
+    else g = Object.assign({}, base);
+    const why = deliver(t, g, c.name, gc); if (why) { bad.push(t.name + ' (' + why + ')'); continue; } ok++; lastLabel = grantLabel(g);
+    log('* grant', k, grantLabel(g), '->', t.name, 'by', c.name + (gc ? ' [' + box + ' ' + TIER_TH[gc.tier] + ']' : ''));
+    if (gc && gc.tier > best.tier) { best.tier = gc.tier; best.name = t.name; best.label = grantLabel(g); }
+    if (gc && gc.tier >= 2) sys('🎰 ' + t.name + ' เปิดกาชา' + (gc.kind === 'car' ? 'รถ' : 'เงิน') + 'ตู้' + B.n + ' ได้ [' + TIER_TH[gc.tier] + '] ' + grantLabel(g) + '!');
+  }
+  const what = gacha ? 'กาชา' + (k === 'gcar' ? 'รถ' : 'เงิน') + ' (ตู้' + B.n + ')' : 'แจก ' + (T.length === 1 && lastLabel ? lastLabel : grantLabel(base));
+  let msg = ok ? '🎁 ' + what + ' → ' + (T.length === 1 ? T[0].name : ok + ' คน') + ' สำเร็จ' : '✖ ' + what + ' ไม่สำเร็จ';
+  if (gacha && ok && best.tier >= 0) msg += ' · ' + (T.length === 1 ? 'ได้' : 'ดีที่สุด ' + best.name + ' ได้') + ' [' + TIER_TH[best.tier] + '] ' + best.label;
+  if (bad.length) msg += ' · ข้าม: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? ' +' + (bad.length - 4) : '');
+  sys(msg, c);
 }
 const isAdminC = c => !!c.admin || cfg.admins.some(n => n.toLowerCase() === c.name.toLowerCase());
 function stripLive(t) { t.stripUntil = Date.now() + 6000; send(t, { t: 'strip' }); } // player is online: the client drops its guns right away
@@ -311,7 +372,7 @@ function command(c, text) {
       if (!crypto.timingSafeEqual(h(arg), h(cfg.adminCode))) { fail(k, 5, 300000); log('! wrong admin code from', c.name, c.ip); return sys('รหัสแอดมินไม่ถูกต้อง', c); }
       c.admin = true; send(c, { t: 'adm', on: 1 }); log('* admin mode ON for', c.name); return sys('✔ เปิดโหมดแอดมินแล้ว (ใช้ได้จนกว่าจะออกจากเกม) — พิมพ์ /help ดูคำสั่ง', c);
     }
-    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
+    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
   }
   if (!isAdmin) return sys('ไม่รู้จักคำสั่ง (พิมพ์ /help)', c);
   switch (cmd.toLowerCase()) {
@@ -326,6 +387,11 @@ function command(c, text) {
       cfg.weaponEpoch++; saveState(); let accs = 0, guns = 0; for (const k in Store.db.users) { const u = Store.db.users[k], n = stripWeapons(u); if (n) { accs++; guns += n; } } for (const t of clients.values()) stripLive(t);
       Store.flush(); log('* ALL guns removed by', c.name, '-> epoch', cfg.weaponEpoch, '(' + accs + ' accounts, ' + guns + ' guns)');
       return sys('🔫 ลบปืนทุกบัญชีแล้ว: ' + accs + ' บัญชี / ' + guns + ' กระบอก (epoch ' + cfg.weaponEpoch + ') — บน Render ให้ตั้ง WEAPON_EPOCH=' + cfg.weaponEpoch + ' ใน Environment เพื่อให้คงอยู่หลังรีเซ็ต', c); }
+    case 'givemoney': { const [to, n] = arg.split(/\s+/); return adminGrant(c, { k: 'money', to, n: Number(String(n).replace(/[,_$]/g, '')) }); }
+    case 'giveitem': { const [to, id, n] = arg.split(/\s+/); return adminGrant(c, { k: 'item', to, id, n: n === undefined ? 1 : Number(n) }); }
+    case 'givecar': { const [to, car] = arg.split(/\s+/); return adminGrant(c, { k: 'car', to, car }); }
+    case 'giveweapon': { const [to, w] = arg.split(/\s+/); return adminGrant(c, { k: 'weapon', to, w }); }
+    case 'gacha': { const [kind, to, box] = arg.split(/\s+/); if (kind !== 'money' && kind !== 'car') return sys('ใช้: /gacha money|car ชื่อ|all [bronze|silver|gold]', c); return adminGrant(c, { k: kind === 'car' ? 'gcar' : 'gmoney', to, box }); }
     case 'say': return sys('📢 ' + arg);
     case 'time': { const h = parseFloat(arg); if (isFinite(h)) { setHour(((h % 24) + 24) % 24); bcast(worldMsg()); } return; }
     case 'rain': { const r = clamp(parseFloat(arg) || 0, 0, 1); world.rainTarget = r; world.nextWeather = Date.now() + 240000; bcast(worldMsg()); return; }
