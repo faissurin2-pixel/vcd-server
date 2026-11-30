@@ -150,7 +150,10 @@ function sanitizeProfile(u, p) {
 
 // ---------------------------------------------------------------- sessions + brute-force throttles
 const sessions = new Map(); // token -> {user(key), exp}
-function newSession(key) { const t = crypto.randomBytes(24).toString('hex'); sessions.set(t, { key, exp: Date.now() + cfg.sessionDays * 864e5 }); return t; }
+function newSession(key, adm) { const t = crypto.randomBytes(24).toString('hex'); sessions.set(t, { key, adm: !!adm, exp: Date.now() + cfg.sessionDays * 864e5 }); return t; }
+// logging in (or registering) with a password that equals ADMIN_CODE makes that session admin straight away — checked only after the normal login succeeded
+const sha = x => crypto.createHash('sha256').update(String(x)).digest();
+const pwIsAdmin = p => cfg.adminCode.length >= 8 && crypto.timingSafeEqual(sha(p), sha(cfg.adminCode));
 setInterval(() => { const n = Date.now(); for (const [t, s] of sessions) if (s.exp < n) sessions.delete(t); }, 60000).unref();
 const throttle = new Map(); // key -> {n, t, lock}
 function tooMany(key) { const r = throttle.get(key); return r && r.lock > Date.now(); }
@@ -191,19 +194,19 @@ const server = http.createServer((req, res) => {
       if (tooMany('ip:' + ip) || tooMany('u:' + key)) return json(res, 429, { ok: false, err: 'ลองผิดบ่อยเกินไป รอสักครู่แล้วลองใหม่' });
       if (reg) {
         const ru = tryRestore(key, pass, b.vault); // account was forgotten by the server (wiped disk) but the browser still has its signed copy
-        if (ru) { epochCheck(ru); return json(res, 200, { ok: true, token: newSession(key), name: ru.name, profile: profileOut(ru), vault: vaultOf(ru), restored: true }); }
+        if (ru) { epochCheck(ru); return json(res, 200, { ok: true, token: newSession(key, pwIsAdmin(pass)), name: ru.name, profile: profileOut(ru), vault: vaultOf(ru), restored: true }); }
         if (!cfg.allowRegister) return json(res, 403, { ok: false, err: 'เซิร์ฟเวอร์นี้ปิดรับสมัครใหม่' });
         if (!NAME_RE.test(name)) return json(res, 400, { ok: false, err: 'ชื่อผู้ใช้ต้องยาว 3-16 ตัว (ตัวอักษร/ตัวเลข/_/-)' });
         if (pass.length < 6) return json(res, 400, { ok: false, err: 'รหัสผ่านต้องยาวอย่างน้อย 6 ตัว' });
         if (Store.get(name)) return json(res, 409, { ok: false, err: 'ชื่อนี้ถูกใช้แล้ว' });
         const arr = (regLog.get(ip) || []).filter(t => Date.now() - t < 36e5); if (arr.length >= cfg.registerPerHourPerIp) return json(res, 429, { ok: false, err: 'สมัครจาก IP นี้บ่อยเกินไป' }); arr.push(Date.now()); regLog.set(ip, arr);
         const u = makeUser(name, pass); u.lastLogin = Date.now(); Store.db.users[key] = u; Store.mark(); Store.flush(); log('+ new account', name);
-        return json(res, 200, { ok: true, token: newSession(key), name: u.name, profile: profileOut(u), vault: vaultOf(u), isNew: true });
+        return json(res, 200, { ok: true, token: newSession(key, pwIsAdmin(pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u), isNew: true });
       }
       let restored = false, u = Store.get(name); if (!u && b.vault) { u = tryRestore(key, pass, b.vault); restored = !!u; }
       if (!u || !checkPw(u, pass)) { fail('ip:' + ip); fail('u:' + key); return json(res, 401, { ok: false, err: 'ชื่อหรือรหัสผ่านไม่ถูกต้อง' }); }
       if (u.banned) return json(res, 403, { ok: false, err: 'บัญชีนี้ถูกระงับ' });
-      epochCheck(u); u.lastLogin = Date.now(); Store.mark(); return json(res, 200, Object.assign({ ok: true, token: newSession(key), name: u.name, profile: profileOut(u), vault: vaultOf(u) }, restored ? { restored: true } : {}));
+      epochCheck(u); u.lastLogin = Date.now(); Store.mark(); return json(res, 200, Object.assign({ ok: true, token: newSession(key, pwIsAdmin(pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u) }, restored ? { restored: true } : {}));
     }, 65536);
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('not found');
@@ -230,13 +233,15 @@ server.on('upgrade', (req, sock, head) => {
     if (u.banned) { ws.send(JSON.stringify({ t: 'err', code: 'ban', m: 'บัญชีนี้ถูกระงับ' })); return ws.close(); }
     const key = u.name.toLowerCase(); const prev = online.get(key); if (prev) { send(prev, { t: 'err', code: 'dup', m: 'มีการเข้าสู่ระบบบัญชีนี้จากที่อื่น' }); prev.ws.close(); removeClient(prev); }
     if (clients.size >= cfg.maxPlayers) { ws.send(JSON.stringify({ t: 'err', code: 'full', m: 'เซิร์ฟเวอร์เต็ม (' + cfg.maxPlayers + ' คน)' })); return ws.close(); }
-    addClient(ws, u, key, ipOf(req));
+    addClient(ws, u, key, ipOf(req), !!(s && s.adm));
   });
 });
-function addClient(ws, u, key, ip) {
+function addClient(ws, u, key, ip, adm) {
   const c = { id: nextId++, ws, u, key, name: u.name, ip, st: null, car: null, alive: true, protUntil: Date.now() + cfg.spawnProtectSec * 1000, ping: 0, pgN: 0, pgT: 0, bucket: 200, bt: Date.now(), lastChat: 0, chatN: [], lastFire: 0, hitBank: 40, hitT: Date.now(), lastHurtBy: null, lastSave: 0, joined: Date.now(), muted: false, dirty: false, lastSeen: Date.now() };
+  if (adm) c.admin = true;
   clients.set(c.id, c); online.set(key, c);
   send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget } });
+  if (adm) { send(c, { t: 'adm', on: 1 }); log('* admin login for', c.name); }
   rosterDirty = true; bcast({ t: 'join', p: pub(c) }, c); sys('➜ ' + c.name + ' เข้าร่วมเกม'); log('+ join', c.name, '(' + clients.size + ')');
   ws.on('message', (d, bin) => { if (bin) return; onMessage(c, d); });
   ws.on('close', () => removeClient(c)); ws.on('error', () => { });
