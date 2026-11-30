@@ -15,11 +15,11 @@ const { WebSocketServer } = require('ws');
 function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return {}; } }
 const cfg = Object.assign({
   port: 8080, host: '0.0.0.0', serverName: 'VICE CITY DRIFT', maxPlayers: 16, tickHz: 15,
-  gameFile: '', dataDir: path.join(__dirname, 'data'), allowRegister: true, admins: [], adminCode: '', weaponEpoch: 0, trustProxy: false,
+  gameFile: '', dataDir: path.join(__dirname, 'data'), allowRegister: true, admins: [], adminCode: '', adminNames: ['admin'], weaponEpoch: 0, trustProxy: false,
   daySec: 1200, startHour: 17.2, registerPerHourPerIp: 6, badWords: [], spawnProtectSec: 3, sessionDays: 14,
 }, readJson(path.join(__dirname, 'config.json')));
 const E = process.env, truthy = v => /^(1|true|yes|on)$/i.test(String(v));
-if (E.HOST) cfg.host = E.HOST; if (E.DATA_DIR) cfg.dataDir = path.resolve(E.DATA_DIR); if (E.SERVER_NAME) cfg.serverName = E.SERVER_NAME; if (E.TRUST_PROXY !== undefined) cfg.trustProxy = truthy(E.TRUST_PROXY); if (E.ALLOW_REGISTER !== undefined) cfg.allowRegister = truthy(E.ALLOW_REGISTER); if (E.ADMINS) cfg.admins = E.ADMINS.split(',').map(x => x.trim()).filter(Boolean); if (E.ADMIN_CODE) cfg.adminCode = String(E.ADMIN_CODE).trim(); if (E.WEAPON_EPOCH) cfg.weaponEpoch = Math.max(0, parseInt(E.WEAPON_EPOCH, 10) || 0); // secret code: type /admin <code> in chat to become admin for the current session // env overrides (Docker / systemd)
+if (E.HOST) cfg.host = E.HOST; if (E.DATA_DIR) cfg.dataDir = path.resolve(E.DATA_DIR); if (E.SERVER_NAME) cfg.serverName = E.SERVER_NAME; if (E.TRUST_PROXY !== undefined) cfg.trustProxy = truthy(E.TRUST_PROXY); if (E.ALLOW_REGISTER !== undefined) cfg.allowRegister = truthy(E.ALLOW_REGISTER); if (E.ADMINS) cfg.admins = E.ADMINS.split(',').map(x => x.trim()).filter(Boolean); if (E.ADMIN_CODE) cfg.adminCode = String(E.ADMIN_CODE).trim(); if (E.ADMIN_LOGIN_NAMES) cfg.adminNames = E.ADMIN_LOGIN_NAMES.split(',').map(x => x.trim().toLowerCase()).filter(Boolean); if (E.WEAPON_EPOCH) cfg.weaponEpoch = Math.max(0, parseInt(E.WEAPON_EPOCH, 10) || 0); // secret code: type /admin <code> in chat to become admin for the current session // env overrides (Docker / systemd)
 if (process.env.PORT) cfg.port = +process.env.PORT; if (process.env.MAX_PLAYERS) cfg.maxPlayers = +process.env.MAX_PLAYERS; if (process.env.GAME_FILE) cfg.gameFile = process.env.GAME_FILE;
 const GAME_CANDIDATES = [cfg.gameFile, path.join(__dirname, 'public', 'index.html'), path.join(__dirname, '..', 'dist', 'game.html')].filter(Boolean);
 const gamePath = GAME_CANDIDATES.find(f => { try { return fs.statSync(f).isFile(); } catch (e) { return false; } });
@@ -151,9 +151,11 @@ function sanitizeProfile(u, p) {
 // ---------------------------------------------------------------- sessions + brute-force throttles
 const sessions = new Map(); // token -> {user(key), exp}
 function newSession(key, adm) { const t = crypto.randomBytes(24).toString('hex'); sessions.set(t, { key, adm: !!adm, exp: Date.now() + cfg.sessionDays * 864e5 }); return t; }
-// logging in (or registering) with a password that equals ADMIN_CODE makes that session admin straight away — checked only after the normal login succeeded
+// the account named "admin" (ADMIN_LOGIN_NAMES) that logs in with the ADMIN_CODE as its password is admin straight away — checked only after the normal login succeeded.
+// Nobody else is admin just because of their password, and the reserved name can only be registered with that password.
 const sha = x => crypto.createHash('sha256').update(String(x)).digest();
-const pwIsAdmin = p => cfg.adminCode.length >= 8 && crypto.timingSafeEqual(sha(p), sha(cfg.adminCode));
+const adminLogin = (key, p) => cfg.adminCode.length >= 8 && (cfg.adminNames || []).includes(key) && crypto.timingSafeEqual(sha(p), sha(cfg.adminCode));
+const reservedName = key => cfg.adminCode.length >= 8 && (cfg.adminNames || []).includes(key);
 setInterval(() => { const n = Date.now(); for (const [t, s] of sessions) if (s.exp < n) sessions.delete(t); }, 60000).unref();
 const throttle = new Map(); // key -> {n, t, lock}
 function tooMany(key) { const r = throttle.get(key); return r && r.lock > Date.now(); }
@@ -194,19 +196,20 @@ const server = http.createServer((req, res) => {
       if (tooMany('ip:' + ip) || tooMany('u:' + key)) return json(res, 429, { ok: false, err: 'ลองผิดบ่อยเกินไป รอสักครู่แล้วลองใหม่' });
       if (reg) {
         const ru = tryRestore(key, pass, b.vault); // account was forgotten by the server (wiped disk) but the browser still has its signed copy
-        if (ru) { epochCheck(ru); return json(res, 200, { ok: true, token: newSession(key, pwIsAdmin(pass)), name: ru.name, profile: profileOut(ru), vault: vaultOf(ru), restored: true }); }
+        if (ru) { epochCheck(ru); return json(res, 200, { ok: true, token: newSession(key, adminLogin(key, pass)), name: ru.name, profile: profileOut(ru), vault: vaultOf(ru), restored: true }); }
+        if (reservedName(key) && !adminLogin(key, pass)) { fail('ip:' + ip); return json(res, 403, { ok: false, err: 'ชื่อนี้ถูกสงวนไว้สำหรับแอดมิน' }); }
         if (!cfg.allowRegister) return json(res, 403, { ok: false, err: 'เซิร์ฟเวอร์นี้ปิดรับสมัครใหม่' });
         if (!NAME_RE.test(name)) return json(res, 400, { ok: false, err: 'ชื่อผู้ใช้ต้องยาว 3-16 ตัว (ตัวอักษร/ตัวเลข/_/-)' });
         if (pass.length < 6) return json(res, 400, { ok: false, err: 'รหัสผ่านต้องยาวอย่างน้อย 6 ตัว' });
         if (Store.get(name)) return json(res, 409, { ok: false, err: 'ชื่อนี้ถูกใช้แล้ว' });
         const arr = (regLog.get(ip) || []).filter(t => Date.now() - t < 36e5); if (arr.length >= cfg.registerPerHourPerIp) return json(res, 429, { ok: false, err: 'สมัครจาก IP นี้บ่อยเกินไป' }); arr.push(Date.now()); regLog.set(ip, arr);
         const u = makeUser(name, pass); u.lastLogin = Date.now(); Store.db.users[key] = u; Store.mark(); Store.flush(); log('+ new account', name);
-        return json(res, 200, { ok: true, token: newSession(key, pwIsAdmin(pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u), isNew: true });
+        return json(res, 200, { ok: true, token: newSession(key, adminLogin(key, pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u), isNew: true });
       }
       let restored = false, u = Store.get(name); if (!u && b.vault) { u = tryRestore(key, pass, b.vault); restored = !!u; }
       if (!u || !checkPw(u, pass)) { fail('ip:' + ip); fail('u:' + key); return json(res, 401, { ok: false, err: 'ชื่อหรือรหัสผ่านไม่ถูกต้อง' }); }
       if (u.banned) return json(res, 403, { ok: false, err: 'บัญชีนี้ถูกระงับ' });
-      epochCheck(u); u.lastLogin = Date.now(); Store.mark(); return json(res, 200, Object.assign({ ok: true, token: newSession(key, pwIsAdmin(pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u) }, restored ? { restored: true } : {}));
+      epochCheck(u); u.lastLogin = Date.now(); Store.mark(); return json(res, 200, Object.assign({ ok: true, token: newSession(key, adminLogin(key, pass)), name: u.name, profile: profileOut(u), vault: vaultOf(u) }, restored ? { restored: true } : {}));
     }, 65536);
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('not found');
