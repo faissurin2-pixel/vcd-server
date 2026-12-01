@@ -96,10 +96,10 @@ function vaultRead(str, key) {
   let d; try { d = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch (e) { return null; }
   if (!d || d.v !== 1 || typeof d.n !== 'string' || d.n.toLowerCase() !== key || typeof d.s !== 'string' || typeof d.h !== 'string' || !d.p || typeof d.p !== 'object') return null; return d;
 }
-function tryRestore(key, pass, vault) { // recreate a forgotten account from its signed snapshot (needs the right password too)
+function tryRestore(key, pass, vault, stamp) { // recreate a forgotten account from its signed snapshot (needs the right password, or a valid session token whose password-hash stamp matches)
   if (!vault || Store.get(key)) return null; const d = vaultRead(vault, key); if (!d) return null;
   const u = { name: d.n, salt: d.s, hash: d.h, created: d.c || Date.now(), lastLogin: Date.now(), profile: d.p, bank: d.b && typeof d.b.tokens === 'number' ? d.b : { t: Date.now(), tokens: 40000 }, giftDebt: d.g || 0, sus: d.u || 0, wEpoch: d.e | 0 };
-  if (d.x) u.xpBank = d.x; if (!checkPw(u, pass)) return null;
+  if (d.x) u.xpBank = d.x; if (stamp) { if (String(u.hash).slice(0, 12) !== stamp) return null; } else if (!checkPw(u, pass)) return null;
   Store.db.users[key] = u; Store.mark(); Store.flush(); log('↺ account restored from vault', u.name); return u;
 }
 
@@ -149,14 +149,31 @@ function sanitizeProfile(u, p) {
 }
 
 // ---------------------------------------------------------------- sessions + brute-force throttles
-const sessions = new Map(); // token -> {user(key), exp}
-function newSession(key, adm) { const t = crypto.randomBytes(24).toString('hex'); sessions.set(t, { key, adm: !!adm, exp: Date.now() + cfg.sessionDays * 864e5 }); return t; }
+// Sessions are signed tokens (HMAC with a key derived from VAULT_SECRET / vault.key), not entries in memory, so a restart or a redeploy of the
+// server does not log anybody out. A token carries the account, the admin flag, the expiry and a stamp of the password hash (a new password kills old tokens).
+const SESSION_KEY = crypto.createHmac('sha256', VAULT_KEY).update('session-v1').digest();
+const sessMac = body => crypto.createHmac('sha256', SESSION_KEY).update(body).digest('base64url');
+function newSession(key, adm) { const u = Store.db.users[key]; const body = Buffer.from(JSON.stringify({ k: key, a: adm ? 1 : 0, e: Date.now() + cfg.sessionDays * 864e5, p: u ? String(u.hash).slice(0, 12) : '' })).toString('base64url'); return body + '.' + sessMac(body); }
+function readSessionRaw(tok) { // signature + expiry only: does not need the account to still exist on this server
+  try {
+    tok = String(tok || ''); const i = tok.indexOf('.'); if (i < 1 || tok.length > 600) return null; const body = tok.slice(0, i), mac = tok.slice(i + 1), want = sessMac(body);
+    if (mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
+    const d = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); if (!d || !(d.e > Date.now()) || typeof d.k !== 'string') return null; return { key: d.k, adm: !!d.a, p: String(d.p || '') };
+  } catch (e) { return null; }
+}
+function readSession(tok) {
+  try {
+    tok = String(tok || ''); const i = tok.indexOf('.'); if (i < 1 || tok.length > 600) return null; const body = tok.slice(0, i), mac = tok.slice(i + 1), want = sessMac(body);
+    if (mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
+    const d = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); if (!d || !(d.e > Date.now())) return null;
+    const u = Store.db.users[d.k]; if (!u || (d.p && String(u.hash).slice(0, 12) !== d.p)) return null; return { key: d.k, adm: !!d.a };
+  } catch (e) { return null; }
+}
 // the account named "admin" (ADMIN_LOGIN_NAMES) that logs in with the ADMIN_CODE as its password is admin straight away — checked only after the normal login succeeded.
 // Nobody else is admin just because of their password, and the reserved name can only be registered with that password.
 const sha = x => crypto.createHash('sha256').update(String(x)).digest();
 const adminLogin = (key, p) => cfg.adminCode.length >= 8 && (cfg.adminNames || []).includes(key) && crypto.timingSafeEqual(sha(p), sha(cfg.adminCode));
 const reservedName = key => cfg.adminCode.length >= 8 && (cfg.adminNames || []).includes(key);
-setInterval(() => { const n = Date.now(); for (const [t, s] of sessions) if (s.exp < n) sessions.delete(t); }, 60000).unref();
 const throttle = new Map(); // key -> {n, t, lock}
 function tooMany(key) { const r = throttle.get(key); return r && r.lock > Date.now(); }
 function fail(key, limit = 6, lockMs = 90000) { const n = Date.now(); let r = throttle.get(key); if (!r || n - r.t > 600000) r = { n: 0, t: n, lock: 0 }; r.n++; if (r.n >= limit) { r.lock = n + lockMs; r.n = 0; r.t = n; } throttle.set(key, r); }
@@ -188,6 +205,17 @@ const server = http.createServer((req, res) => {
   }
   if (url === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (req.method === 'GET' && url === '/api/status') return json(res, 200, { ok: true, name: cfg.serverName, players: clients.size, max: cfg.maxPlayers, register: cfg.allowRegister });
+  if (req.method === 'POST' && url === '/api/resume') { // a player whose session is still valid but whose account this server forgot (wiped disk after a restart) hands back its signed copy
+    const ip = ipOf(req);
+    return readBody(req, b => {
+      if (!b || typeof b.token !== 'string') return json(res, 400, { ok: false });
+      if (tooMany('ip:' + ip)) return json(res, 429, { ok: false });
+      const raw = readSessionRaw(b.token); if (!raw || !raw.p) return json(res, 401, { ok: false, why: 'token' });
+      if (Store.db.users[raw.key]) return json(res, 200, { ok: !!readSession(b.token), same: true }); // nothing to restore (or the name now belongs to somebody else)
+      const ru = tryRestore(raw.key, null, b.vault, raw.p); if (!ru) { fail('ip:' + ip, 20); return json(res, 200, { ok: false, why: 'vault' }); }
+      epochCheck(ru); return json(res, 200, { ok: true, restored: true, vault: vaultOf(ru) });
+    }, 65536);
+  }
   if (req.method === 'POST' && (url === '/api/login' || url === '/api/register')) {
     const ip = ipOf(req), reg = url === '/api/register';
     return readBody(req, b => {
@@ -230,7 +258,7 @@ function byName(n) { n = String(n).toLowerCase(); for (const c of clients.values
 
 server.on('upgrade', (req, sock, head) => {
   const q = new URL(req.url, 'http://x'); if (q.pathname !== '/ws') { sock.destroy(); return; }
-  const s = sessions.get(q.searchParams.get('token') || ''); const u = s && s.exp > Date.now() ? Store.db.users[s.key] : null;
+  const s = readSession(q.searchParams.get('token')); const u = s ? Store.db.users[s.key] : null;
   wss.handleUpgrade(req, sock, head, ws => {
     if (!u) { ws.send(JSON.stringify({ t: 'err', code: 'auth', m: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่' })); return ws.close(); }
     if (u.banned) { ws.send(JSON.stringify({ t: 'err', code: 'ban', m: 'บัญชีนี้ถูกระงับ' })); return ws.close(); }
