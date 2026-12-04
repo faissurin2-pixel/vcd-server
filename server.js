@@ -88,7 +88,7 @@ const VAULT_KEY = (() => {
 })();
 const vaultSign = body => crypto.createHmac('sha256', VAULT_KEY).update(body).digest('base64url');
 function vaultOf(u) {
-  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0 })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
+  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0, f: Array.isArray(u.fr) ? u.fr : [], bk: Array.isArray(u.bl) ? u.bl : [] })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
 }
 function vaultRead(str, key) {
   if (typeof str !== 'string' || str.length < 20 || str.length > 60000) return null; const i = str.indexOf('.'); if (i < 1) return null;
@@ -99,7 +99,7 @@ function vaultRead(str, key) {
 function tryRestore(key, pass, vault, stamp) { // recreate a forgotten account from its signed snapshot (needs the right password, or a valid session token whose password-hash stamp matches)
   if (!vault || Store.get(key)) return null; const d = vaultRead(vault, key); if (!d) return null;
   const u = { name: d.n, salt: d.s, hash: d.h, created: d.c || Date.now(), lastLogin: Date.now(), profile: d.p, bank: d.b && typeof d.b.tokens === 'number' ? d.b : { t: Date.now(), tokens: 40000 }, giftDebt: d.g || 0, sus: d.u || 0, wEpoch: d.e | 0 };
-  if (d.x) u.xpBank = d.x; if (stamp) { if (String(u.hash).slice(0, 12) !== stamp) return null; } else if (!checkPw(u, pass)) return null;
+  if (d.x) u.xpBank = d.x; if (Array.isArray(d.f)) u.fr = d.f.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (Array.isArray(d.bk)) u.bl = d.bk.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (stamp) { if (String(u.hash).slice(0, 12) !== stamp) return null; } else if (!checkPw(u, pass)) return null;
   Store.db.users[key] = u; Store.mark(); Store.flush(); log('↺ account restored from vault', u.name); return u;
 }
 
@@ -272,17 +272,102 @@ function addClient(ws, u, key, ip, adm) {
   if (adm) c.admin = true;
   clients.set(c.id, c); online.set(key, c);
   send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget } });
+  send(c, inboxOf(u));
   if (adm) { send(c, { t: 'adm', on: 1 }); log('* admin login for', c.name); }
   rosterDirty = true; bcast({ t: 'join', p: pub(c) }, c); sys('➜ ' + c.name + ' เข้าร่วมเกม'); log('+ join', c.name, '(' + clients.size + ')');
-  ws.on('message', (d, bin) => { if (bin) return; onMessage(c, d); });
+  ws.on('message', (d, bin) => { if (bin) return onAudio(c, d); onMessage(c, d); });
   ws.on('close', () => removeClient(c)); ws.on('error', () => { });
   c.lastPong = Date.now(); ws.on('pong', () => { c.lastPong = Date.now(); }); // a browser tab that is busy (shader compile, loading) can stall for seconds, so be tolerant
 }
 function removeClient(c) {
-  if (!clients.has(c.id)) return; clients.delete(c.id); if (online.get(c.key) === c) online.delete(c.key); c.u.profile.playSec += Math.round((Date.now() - c.joined) / 1000); Store.mark(); Store.flush();
+  if (!clients.has(c.id)) return; if (c.call) callHang(c); clients.delete(c.id); if (online.get(c.key) === c) online.delete(c.key); c.u.profile.playSec += Math.round((Date.now() - c.joined) / 1000); Store.mark(); Store.flush();
   bcast({ t: 'leave', id: c.id }); sys('✕ ' + c.name + ' ออกจากเกม'); log('- leave', c.name, '(' + clients.size + ')');
 }
 function finite(a, n) { if (!Array.isArray(a) || a.length < n || a.length > 24) return false; for (let i = 0; i < n; i++) if (typeof a[i] !== 'number' || !isFinite(a[i])) return false; return true; }
+
+// ================================================================
+//  PHONE — friends, private SMS (history, offline delivery, location cards) and voice calls relayed over the game socket
+//  u.fr = friend keys, u.bl = blocked keys, u.sms[key] = { u: unread, l: [{ o: 1 if I sent it, m, ts, loc?, k?: 'call'|'miss'|'noans'|'decl', d? }] }
+// ================================================================
+const PHN = { FR: 50, BL: 50, TH: 20, MSG: 30, RING_MS: +process.env.PHONE_RING_MS || 30000, MAX_CALL_MS: 3 * 3600e3 };
+const callsLive = new Set();
+function ph(u) { if (!Array.isArray(u.fr)) u.fr = []; if (!Array.isArray(u.bl)) u.bl = []; if (!u.sms || typeof u.sms !== 'object') u.sms = {}; return u; }
+function nameOf(k) { const o = Store.db.users[k]; return o ? o.name : k; }
+function perr(c, text) { send(c, { t: 'perr', m: text }); }
+function cleanLoc(l) { if (!l || typeof l !== 'object') return null; const x = +l.x, z = +l.z; if (!isFinite(x) || !isFinite(z) || Math.abs(x) > 3000 || Math.abs(z) > 3000) return null; return { x: Math.round(x), z: Math.round(z), n: cleanText(l.n, 60) }; }
+function lastTs(t) { const r = t.l[t.l.length - 1]; return r ? r.ts : 0; }
+function thread(u, k) {
+  ph(u); let t = u.sms[k];
+  if (!t) { const ks = Object.keys(u.sms); if (ks.length >= PHN.TH) { ks.sort((a, b) => lastTs(u.sms[a]) - lastTs(u.sms[b])); delete u.sms[ks[0]]; } t = u.sms[k] = { u: 0, l: [] }; }
+  return t;
+}
+function addRec(u, k, rec, unread) { const t = thread(u, k); t.l.push(rec); if (t.l.length > PHN.MSG) t.l.splice(0, t.l.length - PHN.MSG); if (unread) t.u = Math.min(99, (t.u || 0) + 1); }
+function inboxOf(u) {
+  ph(u);
+  const th = Object.keys(u.sms).map(k => { const t = u.sms[k], r = t.l[t.l.length - 1] || {}; return { k, n: nameOf(k), m: r.m || '', loc: r.loc ? 1 : 0, kd: r.k || '', o: r.o | 0, ts: r.ts || 0, u: t.u || 0 }; }).sort((a, b) => b.ts - a.ts);
+  return { t: 'inbox', th, fr: u.fr.map(k => ({ k, n: nameOf(k) })), bl: u.bl.map(k => ({ k, n: nameOf(k) })) };
+}
+function pushVault(c) { send(c, { t: 'vault', v: vaultOf(c.u) }); }
+function keyArg(v) { return String(v == null ? '' : v).toLowerCase().slice(0, 40); }
+
+function smsSend(c, m) {
+  const now = Date.now(); if (c.muted) return perr(c, 'คุณถูกปิดแชต');
+  c.smsN = (c.smsN || []).filter(t => now - t < 10000); if (now - (c.lastSms || 0) < 400 || c.smsN.length >= 8) return perr(c, 'ส่งข้อความถี่เกินไป รอสักครู่');
+  const tk = keyArg(m.to), tu = Store.db.users[tk]; if (tk === c.key) return perr(c, 'ส่งหาตัวเองไม่ได้'); if (!tu) return perr(c, 'ไม่พบผู้เล่นชื่อนี้');
+  const text = cleanText(m.m, 140), loc = cleanLoc(m.loc); if (!text && !loc) return;
+  c.lastSms = now; c.smsN.push(now); ph(c.u); ph(tu);
+  const rec = { o: 1, m: text, ts: now }; if (loc) rec.loc = loc; addRec(c.u, tk, rec, false);
+  if (!tu.bl.includes(c.key)) { // a blocked sender is not told: the message just never arrives
+    const r2 = { o: 0, m: text, ts: now }; if (loc) r2.loc = loc; addRec(tu, c.key, r2, true);
+    const tc = online.get(tk); if (tc) send(tc, { t: 'sms', k: c.key, from: c.name, m: text, loc, ts: now });
+  }
+  Store.mark(); send(c, { t: 'smsok', k: tk, n: tu.name, m: text, loc, ts: now });
+}
+function friendOp(c, m) {
+  const now = Date.now(); if (now - (c.lastFr || 0) < 300) return; c.lastFr = now;
+  const k = keyArg(m.k), tu = Store.db.users[k]; if (!tu || k === c.key) return perr(c, 'ไม่พบผู้เล่น'); ph(c.u);
+  const op = m.op, isF = op === 'add' || op === 'del', L = isF ? c.u.fr : c.u.bl, i = L.indexOf(k);
+  if (op === 'add' || op === 'block') {
+    if (i < 0) { if (L.length >= (isF ? PHN.FR : PHN.BL)) return perr(c, isF ? 'รายชื่อเพื่อนเต็ม' : 'รายชื่อที่บล็อกเต็ม'); L.push(k); }
+    if (op === 'block') { c.u.fr = c.u.fr.filter(x => x !== k); if (c.call && (c.call.a === c ? c.call.b : c.call.a).key === k) endCall(c.call, 'end'); }
+  } else if (op === 'del' || op === 'unblock') { if (i >= 0) L.splice(i, 1); } else return;
+  Store.mark(); send(c, inboxOf(c.u)); pushVault(c);
+}
+function threadGet(c, m) { const k = keyArg(m.k); ph(c.u); const t = c.u.sms[k]; send(c, { t: 'thread', k, n: nameOf(k), l: t ? t.l : [] }); if (t && t.u) { t.u = 0; Store.mark(); } }
+
+function callStart(c, m) {
+  const now = Date.now(); if (c.muted) return perr(c, 'คุณถูกปิดแชต'); if (c.call) return perr(c, 'คุณกำลังคุยสายอยู่แล้ว'); if (now - (c.lastCall || 0) < 2500) return perr(c, 'โทรถี่เกินไป รอสักครู่');
+  const tk = keyArg(m.to), tu = Store.db.users[tk]; if (!tu || tk === c.key) return perr(c, 'ไม่พบผู้เล่นชื่อนี้'); c.lastCall = now;
+  const tc = online.get(tk); if (!tc) return send(c, { t: 'callst', st: 'offline', k: tk, w: tu.name });
+  if (ph(tu).bl.includes(c.key) || tc.call) return send(c, { t: 'callst', st: 'busy', k: tk, w: tu.name }); // a blocked caller just hears "busy"
+  const call = { a: c, b: tc, st: 'ring', t0: now, t1: 0, timer: null }; c.call = call; tc.call = call; callsLive.add(call);
+  call.timer = setTimeout(() => endCall(call, 'noanswer'), PHN.RING_MS);
+  send(tc, { t: 'ring', k: c.key, w: c.name }); send(c, { t: 'callst', st: 'ring', k: tk, w: tu.name });
+}
+function callAnswer(c, m) {
+  const call = c.call; if (!call || call.st !== 'ring' || call.b !== c) return;
+  if (!m.ok) return endCall(call, 'declined');
+  call.st = 'on'; call.t1 = Date.now(); clearTimeout(call.timer); call.timer = setTimeout(() => endCall(call, 'end'), PHN.MAX_CALL_MS);
+  send(call.a, { t: 'callst', st: 'on', k: c.key, w: c.name }); send(c, { t: 'callst', st: 'on', k: call.a.key, w: call.a.name });
+}
+function callHang(c) { const call = c.call; if (!call) return; endCall(call, call.st === 'ring' ? (call.a === c ? 'cancel' : 'declined') : 'end'); }
+function endCall(call, why) {
+  if (!call || call.st === 'done') return; const was = call.st; call.st = 'done'; clearTimeout(call.timer); callsLive.delete(call);
+  const a = call.a, b = call.b; if (a.call === call) a.call = null; if (b.call === call) b.call = null;
+  const ts = Date.now(), dur = was === 'on' ? Math.round((ts - call.t1) / 1000) : 0;
+  if (was === 'on') { addRec(a.u, b.key, { o: 1, k: 'call', d: dur, ts }, false); addRec(b.u, a.key, { o: 0, k: 'call', d: dur, ts }, false); }
+  else if (why === 'noanswer' || why === 'cancel') { addRec(a.u, b.key, { o: 1, k: 'noans', ts }, false); addRec(b.u, a.key, { o: 0, k: 'miss', ts }, true); }
+  else if (why === 'declined') { addRec(a.u, b.key, { o: 1, k: 'decl', ts }, false); addRec(b.u, a.key, { o: 0, k: 'decl', ts }, false); }
+  Store.mark();
+  const stA = why === 'noanswer' ? 'noanswer' : why === 'declined' ? 'declined' : 'end', stB = why === 'noanswer' || why === 'cancel' ? 'missed' : 'end';
+  send(a, { t: 'callst', st: stA, k: b.key, w: b.name, dur }); send(b, { t: 'callst', st: stB, k: a.key, w: a.name, dur });
+  send(a, inboxOf(a.u)); send(b, inboxOf(b.u));
+}
+function onAudio(c, buf) { // one binary frame = 0x01 + G.711 mu-law samples (8 kHz mono); relayed untouched to the other side of the call
+  const call = c.call; if (!call || call.st !== 'on' || !Buffer.isBuffer(buf)) return; const n = buf.length; if (n < 2 || n > 1100) return;
+  const now = Date.now(); c.aTok = Math.min(100, (c.aTok == null ? 100 : c.aTok) + (now - (c.aT || now)) / 1000 * 60); c.aT = now; if (--c.aTok < 0) { c.aTok = 0; return; }
+  c.lastSeen = now; const p = call.a === c ? call.b : call.a; if (p.ws.readyState !== 1 || p.ws.bufferedAmount > 120000) return; try { p.ws.send(buf, { binary: true }); } catch (e) { }
+}
 function onMessage(c, raw) {
   const now = Date.now(); c.bucket = Math.min(240, c.bucket + (now - c.bt) / 1000 * 120); c.bt = now; if (--c.bucket < 0) { if (c.bucket < -200) { send(c, { t: 'err', code: 'flood', m: 'ส่งข้อมูลถี่เกินไป' }); c.ws.close(); } return; }
   let m; try { m = JSON.parse(raw); } catch (e) { return; } if (!m || typeof m.t !== 'string') return; c.lastSeen = now;
@@ -330,6 +415,14 @@ function onMessage(c, raw) {
     case 'save': { if (now - c.lastSave < 2000) return; c.lastSave = now; sanitizeProfile(c.u, m.p); if (now < (c.stripUntil || 0)) stripWeapons(c.u); if (now - (c.lastVault || 0) > 3000) { c.lastVault = now; send(c, { t: 'vault', v: vaultOf(c.u) }); } break; }
     case 'alist': { if (!isAdminC(c) || now - (c.lastAl || 0) < 800) return; c.lastAl = now;
       send(c, { t: 'alist', n: Object.keys(Store.db.users).length, ep: cfg.weaponEpoch, g: m.g ? { box: GBOX, cars: GCARS, tiers: TIER_TH } : undefined, p: [...clients.values()].map(o => { const pr = o.u.profile; return { id: o.id, name: o.name, ping: o.ping | 0, money: Math.floor(pr.money || 0), w: Object.keys(pr.weapons || {}), mu: o.muted ? 1 : 0, k: pr.pvpKills | 0, d: pr.pvpDeaths | 0, ps: pr.playSec | 0, adm: isAdminC(o) ? 1 : 0 }; }) }); break; }
+    case 'sms': smsSend(c, m); break;
+    case 'tget': threadGet(c, m); break;
+    case 'inbox': send(c, inboxOf(c.u)); break;
+    case 'fr': friendOp(c, m); break;
+    case 'call': callStart(c, m); break;
+    case 'callans': callAnswer(c, m); break;
+    case 'callend': callHang(c); break;
+    case 'cmute': { const call = c.call; if (call && call.st === 'on') send(call.a === c ? call.b : call.a, { t: 'cmute', on: m.on ? 1 : 0 }); break; }
     case 'agrant': { if (!isAdminC(c) || now - (c.lastGr || 0) < 400) return; c.lastGr = now; adminGrant(c, m); break; } // structured admin grant from the panel (no chat rate limit, still admin-only)
     case 'pg': { if (m.n === c.pgN && c.pgT) { c.ping = Math.round(now - c.pgT); c.pgT = 0; } break; }
     case 'bye': { c.ws.close(); break; }
