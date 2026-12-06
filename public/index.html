@@ -4579,28 +4579,29 @@ const Settings = {
   quality: 'high', volume: 0.8, sens: 1.0,
   auto: true,      // adaptive quality: lower the detail when the frame rate stays low (see Gov)
   scale: 1,        // extra render-resolution multiplier used by the governor once 'low' is not enough
+  noShadow: false, // last resort of the governor: switch the sun shadows off
   fov: 0,          // player's field-of-view offset in degrees
   invertY: false, showFps: false, musicVol: 1, sfxVol: 1,
   defaultQuality() { return window.innerWidth * window.innerHeight > 2e6 ? 'medium' : 'high'; },
-  pack() { return { q: this.quality, qa: this.auto ? 1 : 0, qs: this.scale, sens: this.sens, vol: this.volume, fov: this.fov, iy: this.invertY ? 1 : 0, fps: this.showFps ? 1 : 0, mv: this.musicVol, sv: this.sfxVol }; },
+  pack() { return { q: this.quality, qa: this.auto ? 1 : 0, qs: this.scale, ns: this.noShadow ? 1 : 0, sens: this.sens, vol: this.volume, fov: this.fov, iy: this.invertY ? 1 : 0, fps: this.showFps ? 1 : 0, mv: this.musicVol, sv: this.sfxVol }; },
   unpack(s) {
     const num = (v, d, lo, hi) => typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d;
     this.quality = this.presets[s && s.q] ? s.q : this.defaultQuality();
-    this.auto = !s || s.qa === undefined ? true : !!s.qa; this.scale = num(s && s.qs, 1, 0.5, 1);
+    this.auto = !s || s.qa === undefined ? true : !!s.qa; this.scale = num(s && s.qs, 1, 0.5, 1); this.noShadow = !!(s && s.ns);
     this.sens = num(s && s.sens, 1, 0.3, 2.5); this.volume = num(s && s.vol, 0.8, 0, 1); this.fov = num(s && s.fov, 0, -12, 24);
     this.invertY = !!(s && s.iy); this.showFps = !!(s && s.fps); this.musicVol = num(s && s.mv, 1, 0, 1); this.sfxVol = num(s && s.sv, 1, 0, 1);
   },
   presets: {
-    low:    { pr: 1.0,  shadow: 1024, traffic: 14, peds: 22, far: 700,  carDraw: 140 },
-    medium: { pr: 1.25, shadow: 2048, traffic: 22, peds: 38, far: 1000, carDraw: 200 },
-    high:   { pr: 1.6,  shadow: 2048, traffic: 30, peds: 55, far: 1400, carDraw: 260 },
+    low:    { pr: 1.0,  shadow: 1024, traffic: 14, peds: 22, far: 700,  carDraw: 140, humanDraw: 80 },
+    medium: { pr: 1.25, shadow: 2048, traffic: 22, peds: 38, far: 1000, carDraw: 200, humanDraw: 110 },
+    high:   { pr: 1.6,  shadow: 2048, traffic: 30, peds: 55, far: 1400, carDraw: 260, humanDraw: 150 },
   },
   get q() { return this.presets[this.quality]; }
 };
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance' }); // MSAA is expensive and not needed once the canvas is rendered at 1.25-1.6x
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -4617,17 +4618,19 @@ function applyQuality() {
   if (typeof Sun !== 'undefined' && Sun.light) {
     const s = Settings.q.shadow;
     if (Sun.light.shadow.mapSize.x !== s) { Sun.light.shadow.mapSize.set(s, s); if (Sun.light.shadow.map) { Sun.light.shadow.map.dispose(); Sun.light.shadow.map = null; } }
+    if (Sun.light.castShadow === Settings.noShadow) Sun.light.castShadow = !Settings.noShadow;
   }
 }
 window.addEventListener('resize', applyQuality);
 // ---------------------------------------------------------------- adaptive quality governor
-// Watches the real frame rate while playing. When it stays below ~30 fps for several seconds it drops one quality step
-// (high -> medium -> low -> 80% resolution -> 65% resolution). It never raises quality by itself, so it cannot oscillate.
+// Watches the real frame rate while playing. When it stays below ~34 fps for a few seconds it drops one quality step
+// (high -> medium -> low -> 80% resolution -> 65% resolution -> no shadows); below ~12 fps it drops two steps at once.
+// It never raises quality by itself, so it cannot oscillate.
 const Gov = {
-  LOW: 30, WIN: 3, NEED: 3, COOL: 8, WARM: 6,
+  LOW: 34, WIN: 2, NEED: 2, COOL: 5, WARM: 4,
   frames: 0, secs: 0, strikes: 0, cool: 6, steps: 0, last: 0, force: false,
   enabled() { return Settings.auto && (this.force || !navigator.webdriver); },
-  label() { const n = { low: 'Low', medium: 'Medium', high: 'High' }[Settings.quality] || Settings.quality; return n + (Settings.scale < 1 ? ' ' + Math.round(Settings.scale * 100) + '%' : ''); },
+  label() { const n = { low: 'Low', medium: 'Medium', high: 'High' }[Settings.quality] || Settings.quality; return n + (Settings.scale < 1 ? ' ' + Math.round(Settings.scale * 100) + '%' : '') + (Settings.noShadow ? ' no-shadow' : ''); },
   reset(cool) { this.frames = 0; this.secs = 0; this.strikes = 0; this.cool = cool === undefined ? this.WARM : cool; },
   // one rendered frame: raw = real seconds since the previous frame, active = true while the player is really playing
   tick(raw, active) {
@@ -4637,13 +4640,17 @@ const Gov = {
     this.frames++; this.secs += raw;
     if (this.secs < this.WIN) return;
     const fps = this.frames / this.secs; this.last = fps; this.frames = 0; this.secs = 0;
-    if (fps < this.LOW) { if (++this.strikes >= this.NEED) { this.strikes = 0; this.step(fps); } } else this.strikes = Math.max(0, this.strikes - 1);
+    if (fps < this.LOW) { this.strikes += fps < 16 ? 2 : 1; if (this.strikes >= this.NEED) { this.strikes = 0; this.step(fps); } } else this.strikes = Math.max(0, this.strikes - 1);
   },
   step(fps) {
-    const q = Settings.quality; let to = null;
-    if (q === 'high') to = 'medium'; else if (q === 'medium') to = 'low';
-    else if (Settings.scale > 0.85) Settings.scale = 0.8; else if (Settings.scale > 0.7) Settings.scale = 0.65; else { this.cool = 1e9; return false; }
-    if (to) { Settings.quality = to; Settings.scale = 1; }
+    let did = false;
+    for (let k = fps < 12 ? 2 : 1; k > 0; k--) {
+      const q = Settings.quality;
+      if (q === 'high') { Settings.quality = 'medium'; Settings.scale = 1; } else if (q === 'medium') { Settings.quality = 'low'; Settings.scale = 1; }
+      else if (Settings.scale > 0.85) Settings.scale = 0.8; else if (Settings.scale > 0.7) Settings.scale = 0.65; else if (!Settings.noShadow) Settings.noShadow = true; else break;
+      did = true;
+    }
+    if (!did) { this.cool = 1e9; return false; }
     this.steps++; this.cool = this.COOL; applyQuality();
     try { if (Game.notify) Game.notify('⚙ เฟรมเรตต่ำ (' + Math.round(fps) + ' FPS) — ลดคุณภาพภาพอัตโนมัติเป็น ' + this.label(), 'info'); Game.save(); } catch (e) { }
     try { if (Gov.onChange) Gov.onChange(); } catch (e) { }
@@ -5146,6 +5153,28 @@ class Inst {
   }
   finish() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
 }
+// Splits a finished, static InstancedMesh into square cells. With frustumCulled=false every instance in the whole map was drawn each
+// frame (and again for the shadow map); per-cell meshes carry a tight bounding sphere so three.js can skip the ones out of view.
+function cullCells(src, cell) {
+  const n = src.count; if (!n || !src.parent) return; cell = cell || 200;
+  const A = src.instanceMatrix.array, C = src.instanceColor ? src.instanceColor.array : null, geo = src.geometry;
+  if (!geo.boundingSphere) geo.computeBoundingSphere(); const gr = geo.boundingSphere.radius + geo.boundingSphere.center.length();
+  const cells = new Map();
+  for (let i = 0; i < n; i++) { const o = i * 16, key = Math.floor(A[o + 12] / cell) + ',' + Math.floor(A[o + 14] / cell); let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(i); }
+  for (const list of cells.values()) {
+    const m = new THREE.InstancedMesh(geo.clone(), src.material, list.length), MA = m.instanceMatrix.array; let CA = null;
+    if (C) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3); CA = m.instanceColor.array; }
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, ms = 0;
+    list.forEach((i, j) => {
+      const o = i * 16; for (let q = 0; q < 16; q++) MA[j * 16 + q] = A[o + q]; if (CA) { CA[j * 3] = C[i * 3]; CA[j * 3 + 1] = C[i * 3 + 1]; CA[j * 3 + 2] = C[i * 3 + 2]; }
+      const x = A[o + 12], y = A[o + 13], z = A[o + 14]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+      ms = Math.max(ms, Math.hypot(A[o], A[o + 1], A[o + 2]), Math.hypot(A[o + 4], A[o + 5], A[o + 6]), Math.hypot(A[o + 8], A[o + 9], A[o + 10]));
+    });
+    m.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + gr * ms + 1);
+    m.castShadow = src.castShadow; m.receiveShadow = src.receiveShadow; m.renderOrder = src.renderOrder; m.frustumCulled = true; scene.add(m);
+  }
+  scene.remove(src); if (src.dispose) src.dispose();
+}
 // static glow sprites (street lamps, signals, neon)
 const StaticGlow = {
   pos: [], col: [], size: [], mesh: null, n: 0,
@@ -5369,7 +5398,7 @@ function buildCity() {
     const tint = col(pick([0x2f6a35, 0x3b7a3a, 0x2a5e3a, 0x4a8040, 0x5a8a3a])); crownI.add(x, gy + 3.3 * s, z, R() * TAU, s * 1.0, s * 1.0, s * 1.0, tint);
     if (R() < 0.55) crownI.add(x + rand(-0.8, 0.8) * s, gy + 4.6 * s, z + rand(-0.8, 0.8) * s, R() * TAU, s * 0.7, s * 0.7, s * 0.7, tint);
   }
-  trunkI.finish(); crownI.finish();
+  trunkI.finish(); crownI.finish(); cullCells(trunkI.mesh, 240); cullCells(crownI.mesh, 240);
   // ---------- street lamps (instanced pole + head + glow + light pool)
   const poleG = new THREE.CylinderGeometry(0.1, 0.14, 7.4, 6); poleG.translate(0, 3.7, 0);
   const headG = new THREE.BoxGeometry(1.5, 0.16, 0.5); headG.translate(0.75, 7.45, 0);
@@ -5384,7 +5413,7 @@ function buildCity() {
     StaticGlow.add(ax, PAD_H + 7.35, az, 1.0, 0.72, 0.38, 3.2);
     poolI.add(ax, 0.2, az, 0, 15, 1, 15);
   }
-  lampI.finish(); poolI.finish();
+  lampI.finish(); poolI.finish(); cullCells(lampI.mesh, 240);
   // ---------- traffic lights
   const tlPoleG = new THREE.CylinderGeometry(0.11, 0.13, 5.6, 6); tlPoleG.translate(0, 2.8, 0);
   const tlHeadG = new THREE.BoxGeometry(0.42, 1.25, 0.34); tlHeadG.translate(0, 5.5, 0.12);
@@ -5412,7 +5441,7 @@ function buildCity() {
       }
     }
   }
-  tlI.finish(); lampInst.forEach(l => l.finish()); Lights.lampInst = lampInst;
+  tlI.finish(); cullCells(tlI.mesh, 240); lampInst.forEach(l => l.finish()); Lights.lampInst = lampInst;
   Lights.setHeads = (force) => {
     for (const h of Lights.heads) {
       const st = Lights.state(h.i, h.j, h.axis);
@@ -5668,7 +5697,7 @@ function buildOuterWorld() {
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 }), im = new THREE.InstancedMesh(tg, mat, pts.length), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   pts.forEach((t, i) => { e.set(0, rng() * 6.28, 0); q.setFromEuler(e); mx.compose(new THREE.Vector3(t[0], t[1], t[2]), q, new THREE.Vector3(t[3], t[3] * (0.9 + rng() * 0.5), t[3])); im.setMatrixAt(i, mx); col.setHSL(0.3 + rng() * 0.06, 0.3 + rng() * 0.2, 0.5 + rng() * 0.3); im.setColorAt(i, col); });
-  im.frustumCulled = false; scene.add(im);
+  im.frustumCulled = false; scene.add(im); cullCells(im, 300);
 }
 
 function deckY(x, z) { // deck height = ribbon height: linear along the nearest road segment
@@ -6033,7 +6062,18 @@ function buildTerrain() {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colA, 3)); g.computeVertexNormals();
   Tex.detail = makeTex(256, 256, (c, w, h) => { c.fillStyle = '#d0d0d0'; c.fillRect(0, 0, w, h); for (let i = 0; i < 5000; i++) { const v = 150 + Math.random() * 105; c.fillStyle = `rgba(${v},${v},${v},0.5)`; c.fillRect(Math.random() * w, Math.random() * h, 2, 3); } });
-  Sky.terrain = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: Tex.detail, roughness: 1, envMapIntensity: 0.45 })); Sky.terrain.receiveShadow = true; scene.add(Sky.terrain);
+  const tmat = new THREE.MeshStandardMaterial({ vertexColors: true, map: Tex.detail, roughness: 1, envMapIntensity: 0.45 });
+  // the 180k-triangle grid is cut into 6x6 tiles that share the vertex buffers: three.js then skips every tile outside the view
+  Sky.terrain = new THREE.Group(); scene.add(Sky.terrain);
+  { const V = SEG + 1, TS = 6, S = SEG / TS, pa = g.attributes.position;
+    for (let ty = 0; ty < TS; ty++) for (let tx = 0; tx < TS; tx++) {
+      const ix = new Uint32Array(S * S * 6); let k = 0;
+      for (let iy = ty * S; iy < (ty + 1) * S; iy++) for (let jx = tx * S; jx < (tx + 1) * S; jx++) { const a = jx + V * iy, b = jx + V * (iy + 1), c = jx + 1 + V * (iy + 1), d = jx + 1 + V * iy; ix[k++] = a; ix[k++] = b; ix[k++] = d; ix[k++] = b; ix[k++] = c; ix[k++] = d; }
+      const tg = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'color']) tg.setAttribute(n, g.attributes[n]); tg.setIndex(new THREE.BufferAttribute(ix, 1));
+      const bb = new THREE.Box3(); for (let iy = ty * S; iy <= (ty + 1) * S; iy++) for (let jx = tx * S; jx <= (tx + 1) * S; jx++) { const vi = jx + V * iy; bb.expandByPoint(new THREE.Vector3(pa.getX(vi), pa.getY(vi), pa.getZ(vi))); }
+      tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+      const tm = new THREE.Mesh(tg, tmat); tm.receiveShadow = true; Sky.terrain.add(tm);
+    } }
   // sea
   const wmat = new THREE.ShaderMaterial({ fog: true, transparent: false,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { landTex: { value: (() => { const d = new Uint8Array(TN * TN); for (let k = 0; k < TN * TN; k++) d[k] = clamp((clamp(TerrainG.landN[k], -160, 320) + 160) / 480 * 255, 0, 255); const t = new THREE.DataTexture(d, TN, TN, THREE.LuminanceFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })() }, time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, skyH: { value: new THREE.Color() }, skyZ: { value: new THREE.Color() } }]),
@@ -6876,7 +6916,12 @@ class Human {
   }
   update(dt, camPos) {
     if (this.hidden) { this.group.visible = false; return; }
-    const d2 = (this.x - camPos.x) ** 2 + (this.z - camPos.z) ** 2; const far = d2 > 160 * 160; this.group.visible = d2 < 220 * 220; if (!this.group.visible) return;
+    const d2 = (this.x - camPos.x) ** 2 + (this.z - camPos.z) ** 2; const far = d2 > 160 * 160, dd = Settings.q.humanDraw || 220; let vis = d2 < dd * dd;
+    // behind the camera: skinned meshes are never frustum-culled by three.js, so skip them here (they still animate; only the drawing is saved)
+    if (vis && d2 > 144 && Game.camFwd) { const f = Game.camFwd, dx = this.x - camPos.x, dy = this.y + 0.9 - camPos.y, dz = this.z - camPos.z; if (dx * f.x + dy * f.y + dz * f.z < 0.26 * Math.sqrt(d2 + dy * dy)) vis = false; }
+    this.group.visible = vis; if (d2 >= dd * dd) return;
+    // the sun shadow only covers ~110 m around the player: further away a person (5-8k triangles) would be drawn into the shadow map for nothing
+    const sh = d2 < 125 * 125; if (sh !== this._sh || this._shMesh !== this.mesh) { this._sh = sh; this._shMesh = this.mesh; this.mesh.traverse(o => { if (o.isSkinnedMesh) o.castShadow = sh; }); }
     // speed blending / phase
     const sp = this.speed; this.speedBlend = damp(this.speedBlend || 0, clamp(sp / 1.2, 0, 1), 12, dt); this.runF = damp(this.runF, smooth(3.2, 5.6, sp), 8, dt);
     const stride = lerp(1.4, 2.3, this.runF); if (this.grounded && !this.dead) { this.phase += (sp * TAU / stride) * dt * (this.speedBlend > 0.05 ? 1 : 0); const ps = Math.floor(this.phase / PI); if (ps !== this.lastStep) { this.lastStep = ps; if (this.footstep && sp > 0.8) this.footstep(this); } }
@@ -9979,8 +10024,8 @@ const QualityUI = {
   val() { return Settings.auto ? 'auto' : Settings.quality; },
   autoText() { return 'อัตโนมัติ · ตอนนี้ ' + Gov.label(); },
   set(v) {
-    if (v === 'auto') { Settings.auto = true; Settings.quality = Settings.defaultQuality(); Settings.scale = 1; Gov.reset(); }
-    else if (Settings.presets[v]) { Settings.auto = false; Settings.quality = v; Settings.scale = 1; }
+    if (v === 'auto') { Settings.auto = true; Settings.quality = Settings.defaultQuality(); Settings.scale = 1; Settings.noShadow = false; Gov.reset(); }
+    else if (Settings.presets[v]) { Settings.auto = false; Settings.quality = v; Settings.scale = 1; Settings.noShadow = false; }
     else return;
     applyQuality(); try { Game.save(); } catch (e) { } this.refresh();
   },
@@ -10014,6 +10059,7 @@ function scatterPickups() {
 function carsStep(dt) {
   for (const c of Cars) { if (c.wreck) { c.stepWreck(dt); continue; } if (c.net) continue; /* other players' cars are driven by network snapshots */ const moving = c.mode === 'player' || c.mode === 'traffic' || c.mode === 'police' || c.mode === 'ai' || Math.abs(c.u) + Math.abs(c.v) + Math.abs(c.r) > 0.08 || c.air || c.vy !== 0; if (moving) stepCar(c, dt); }
 }
+function camFwdUpdate() { (Game.camFwd || (Game.camFwd = new THREE.Vector3())).set(0, 0, -1).applyQuaternion(camera.quaternion); }
 let lastT = 0, sirenT = 0;
 function sim(dt) {
   const P = Game.player; Game.time += dt; Input.poll();
@@ -10030,7 +10076,7 @@ function sim(dt) {
   if (P.car && P.car.dead && P.alive) { P.hurt(200, null); }
   // water vs car
   for (const c of Cars) if (!c.wreck && c.y < -1.2 && c.root.visible) { FX.splash(c.x, 0.1, c.z); Sound.splash(); c.damage(999, 0, 0); }
-  updateCamera(dt);
+  updateCamera(dt); camFwdUpdate();
   Game.focus = camera.position; Game.fx = new THREE.Vector3(P.car ? P.car.x : P.x, 0, P.car ? P.car.z : P.z); updateAtmos(dt, Game.fx); updateRain(dt);
   for (const c of Cars) c.update(dt, camera.position, Atmos.nightF);
   for (const a of Actors) a.human.update(dt, camera.position);
@@ -10062,7 +10108,7 @@ function frame(now) {
     if (Input.hit('KeyM') || Input.hit('Tab') || Input.hit('PadStart') && false) MapUI.show(!MapUI.open); if (MapUI.open && Input.hit('Escape')) MapUI.show(false);
     Input.endFrame(); }
   else if (Game.state === 'menu') { // idle orbit camera over the city
-    const t = now / 1000 * 0.05; camera.position.set(Math.sin(t) * 140, 60, Math.cos(t) * 140); camera.lookAt(0, 8, 0); camera.updateMatrixWorld(); updateAtmos(dt, new THREE.Vector3(0, 0, 0)); updateRain(dt); for (const c of Cars) c.update(dt, camera.position, Atmos.nightF); for (const a of Actors) a.human.update(dt, camera.position); FX.update(dt); StaticGlow.flush(); Input.endFrame(); }
+    const t = now / 1000 * 0.05; camera.position.set(Math.sin(t) * 140, 60, Math.cos(t) * 140); camera.lookAt(0, 8, 0); camera.updateMatrixWorld(); camFwdUpdate(); updateAtmos(dt, new THREE.Vector3(0, 0, 0)); updateRain(dt); for (const c of Cars) c.update(dt, camera.position, Atmos.nightF); for (const a of Actors) a.human.update(dt, camera.position); FX.update(dt); StaticGlow.flush(); Input.endFrame(); }
   else { Input.endFrame(); }
   renderer.render(scene, camera);
 }
