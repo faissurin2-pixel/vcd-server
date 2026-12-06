@@ -330,6 +330,8 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 .cuLvB{height:4px;border-radius:2px;background:#2a2d36;overflow:hidden}.cuLv,.cuLm{display:block;height:100%;width:0;background:#34c759;transition:width .15s}.cuLvB.m .cuLm{background:#4aa3ff}
 .cuBt{display:flex;gap:8px;flex:none}.cuBt button{width:48px;height:48px;border-radius:50%;border:none;color:#fff;font-size:19px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;padding:0;font-family:inherit}.cuBt button small{font-size:9px;opacity:.75;margin-top:1px;letter-spacing:.5px}
 .cuY{background:#1f9d3f}.cuX{background:#d43a30}.cuM{background:#363a45}.cuM.on{background:#8a5a14}
+.admChk{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-right:10px}
+.admChk input{width:16px;height:16px}
 </style></head><body><div id="boot"><div class="bootBox"><h1>VICE CITY <span>DRIFT</span></h1><div class="bootBar"><i id="bootFill"></i></div><div id="bootTxt">กำลังโหลดเกม… 0%</div><p id="bootTip">ไฟล์เกมประมาณ 16 MB — ครั้งแรกอาจใช้เวลาสักครู่ ครั้งต่อไปเบราว์เซอร์จำไว้ จะเข้าเร็วขึ้นมาก</p><button id="bootRetry" class="hidden" onclick="location.reload()">รีเฟรชหน้านี้</button></div></div>
 <script>(function(){var f=document.getElementById('bootFill'),t=document.getElementById('bootTxt'),k=document.getElementById('bootTip'),r=document.getElementById('bootRetry');var cur=0,lim=0,lab='กำลังโหลดเกม…';function paint(){var v=Math.max(0,Math.min(100,Math.floor(cur)));if(f)f.style.width=v+'%';if(t)t.textContent=lab+' '+v+'%';}window.__bp=function(p,l,max){cur=Math.max(cur,p);lim=Math.max(cur,max||p);if(l)lab=l;paint();};setInterval(function(){if(lim>cur+0.5&&!window.__booted){cur+=(lim-cur)*0.035;paint();}},250);window.__bootFail=function(m){if(t)t.textContent='โหลดเกมไม่สำเร็จ';if(k)k.textContent=m||'ลองรีเฟรชหน้านี้ ถ้ายังไม่ได้ให้ลองเปลี่ยนเบราว์เซอร์ (แนะนำ Chrome/Edge รุ่นใหม่)';if(r)r.classList.remove('hidden');};window.addEventListener('error',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+(e&&e.message||'ไม่ทราบสาเหตุ'));});window.addEventListener('unhandledrejection',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+((e&&e.reason&&e.reason.message)||'ไม่ทราบสาเหตุ'));});})();</script>
 <canvas id="game"></canvas>
@@ -8286,6 +8288,7 @@ const Net = {
       case 'grant': RP.receiveGrant(m); break;
       case 'inbox': case 'thread': case 'sms': case 'smsok': case 'perr': case 'ring': case 'callst': case 'cmute': Phone.onNet(m); break;
       case 'vault': this.vaultPut(this.name, m.v); break;
+      case 'spawn': AdminUI.onSpawn(m); break;
       case 'adm': this.admin = !!m.on; AdminUI.sync(); if (m.on) this.addChat({ sys: 1, m: '🛡 โหมดแอดมินเปิดอยู่ — แตะปุ่ม Alt เปิดหน้าจอแอดมิน' }); break;
       case 'alist': AdminUI.onList(m); break;
       case 'strip': AdminUI.strip(); break;
@@ -9237,9 +9240,10 @@ const RPWorld = {
 //  ADMIN — in-game admin panel (tap Alt). Shown only to accounts the server marked as admin ({t:'adm'} / welcome.admin).
 //  Every button just sends an ordinary chat command (/kick, /ban, /time ...), so the server stays the only authority.
 // ================================================================
+const MIL_KEYS = ['willys', 'tiger', 'apc', 'ratel', 'hemtt']; // military vehicles (ground) the admin can spawn
 const AdminUI = {
   tab: 'players', gx: null, giftTo: '', gbox: 'bronze', gbusy: false, list: null, filter: '', isOpen: false, busy: false, armed: null, editing: false, timer: 0, R: null,
-  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'gift', label: '🎁 ของขวัญ & กาชา' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }],
+  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'gift', label: '🎁 ของขวัญ & กาชา' }, { id: 'spawn', label: '🚗 เสกรถ' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }],
   init() {
     this.badge = hx('div', 'admBadge hidden', '🛡 ADMIN · แตะ Alt'); document.body.appendChild(this.badge);
     // Alt: a quick tap opens/closes the panel. Holding Alt (slow walk) or using it as a modifier (Alt+Shift, Alt+Tab, Alt+click) does nothing here.
@@ -9294,7 +9298,7 @@ const AdminUI = {
   },
   drawTab() {
     const Bd = this.R.querySelector('.admBody'); Bd.innerHTML = ''; Bd.scrollTop = 0; this.body = Bd;
-    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'gift') this.tabGift(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else this.tabGuns(Bd);
+    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'gift') this.tabGift(Bd); else if (this.tab === 'spawn') this.tabSpawn(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else this.tabGuns(Bd);
   },
   // ---------------------------------------------------------------- players
   tabPlayers(Bd) {
@@ -9413,6 +9417,42 @@ const AdminUI = {
     info.innerHTML = '<span class="dim">อัตราสุ่มของตู้' + escH(b.n) + ' (เซิร์ฟเวอร์เป็นคนสุ่ม — ผู้รับจะเห็นแอนิเมชันเปิดกาชา)</span>' + h + '</tbody></table>';
   },
   // ---------------------------------------------------------------- guns
+  // ---------------------------------------------------------------- spawn any vehicle (incl. military) next to the admin; the server checks admin rights and answers {t:'spawn'}
+  spawnEnter: true, spawned: [],
+  spawnGroups() {
+    const keys = Object.keys(CarTypes).filter(k => k.indexOf(':') < 0), MIL = k => CarTypes[k].mil || MIL_KEYS.indexOf(k) >= 0, GEN = ['sedan', 'sports', 'muscle', 'suv', 'van', 'taxi', 'police'];
+    const mil = keys.filter(MIL), lp = keys.filter(k => k.indexOf('pk_') === 0), gen = GEN.filter(k => CarTypes[k]), real = keys.filter(k => !MIL(k) && k.indexOf('pk_') !== 0 && GEN.indexOf(k) < 0);
+    return [['🚗 รถทั่วไป (ใช้โมเดลโลว์โพลีสุ่มตามสี)', gen], ['🏎 รถโมเดลจริง', real], ['🧊 โมเดลโลว์โพลี (เลือกรุ่นเอง)', lp], ['🪖 รถทหาร', mil]].filter(g => g[1].length);
+  },
+  tabSpawn(Bd) {
+    const note = hx('div', 'admCard', '<h4>🚗 เสกรถ</h4><p class="admNote">กดรุ่นที่ต้องการ — รถจะโผล่ข้างหน้าตัวละครของแอดมิน (ข้ามโควตารถโมเดลหนัก) · พิมพ์ในแชตก็ได้: <b>/spawn รุ่น</b> เช่น /spawn ratel · รถที่เสกอยู่ได้สูงสุด 12 คัน (คันเก่าสุดที่ไม่มีคนขับจะหายไปเอง)</p><div class="admRow"><label class="admChk"><input type="checkbox" id="spEnter"' + (this.spawnEnter ? ' checked' : '') + '> เข้านั่งในรถทันที</label><button class="danger" id="spClear">🧹 ลบรถที่เสกไว้ (ที่ไม่มีคนขับ)</button><span class="admHint" id="spCount"></span></div>');
+    Bd.appendChild(note); const chk = note.querySelector('#spEnter'); chk.onchange = () => { this.spawnEnter = chk.checked; Sound.click(); }; note.querySelector('#spClear').onclick = () => { Sound.click(); this.clearSpawned(); };
+    for (const [title, ks] of this.spawnGroups()) {
+      const c = hx('div', 'admCard', '<h4>' + title + '</h4><div class="admRow q"></div>'), row = c.querySelector('.q');
+      for (const k of ks) { const T = CarTypes[k], b = hx('button', '', escH(T.name) + '<small style="opacity:.6;display:block;font-size:10px">' + escH(k) + '</small>'); b.onclick = () => { Sound.click(); this.cmd('/spawn ' + k); }; row.appendChild(b); }
+      Bd.appendChild(c);
+    }
+    Bd.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => e.stopPropagation())); this.spawnCount();
+  },
+  spawnCount() { const e = this.R && this.R.querySelector('#spCount'); if (e) { this.spawned = this.spawned.filter(c => Cars.includes(c) && !c.dead); e.textContent = 'เสกไว้ ' + this.spawned.length + ' คัน'; } },
+  clearSpawned() {
+    const P = Game.player; let n = 0; for (const c of this.spawned) { if (!Cars.includes(c) || c.dead || c === P.car || c.driver) continue; try { c.dispose(); n++; } catch (e) { } }
+    this.spawned = this.spawned.filter(c => Cars.includes(c) && !c.dead); this.say('ลบรถที่เสกไว้ ' + n + ' คัน'); this.spawnCount();
+  },
+  onSpawn(m) { // {t:'spawn', k} — only ever sent by the server to an admin
+    if (!Net.admin) return; const key = String(m && m.k || '').toLowerCase(), T = key.indexOf(':') < 0 && CarTypes[key], P = Game.player;
+    if (!T) { Game.notify('ไม่รู้จักรถรุ่น "' + key + '" — ดูรายชื่อในแท็บ 🚗 เสกรถ', 'info'); this.say('ไม่รู้จักรถรุ่น "' + key + '"'); return; }
+    if (!P || !P.alive || Game.state !== 'play') return;
+    const ref = P.car || P, h = ref.h || 0, L = T.L || 4.8, W = T.W || 2, r = Math.max(3.2, Math.hypot(L, W) / 2 + 0.9); let pos = null;
+    for (let k = 0; k < 40 && !pos; k++) { const d = L / 2 + 3.5 + (k >> 3) * (L * 0.5 + 2), a = h + ((k & 7) - 3.5) * 0.55, x = ref.x + Math.sin(a) * d, z = ref.z + Math.cos(a) * d; if (RP.spotFree(x, z, r)) pos = [x, z]; }
+    if (!pos) { Game.notify('หาที่โล่งพอสำหรับ ' + T.name + ' ไม่ได้ — ลองไปที่โล่งกว่านี้', 'info'); this.say('ไม่มีที่โล่งพอ'); return; }
+    const col = T.mil || MIL_KEYS.indexOf(key) >= 0 || !(T.colors && T.colors.length) ? 0xffffff : pick(T.colors);
+    const prev = Car.forceModel; Car.forceModel = true; let car; try { car = new Car(key, col, pos[0], pos[1], h); } finally { Car.forceModel = prev; }
+    car.mode = 'parked'; car.hand = true; car.engineOn = false; car.keep = true; car.adminSpawn = true; this.spawned.push(car); Sound.doorOpen();
+    this.spawned = this.spawned.filter(c => Cars.includes(c) && !c.dead); while (this.spawned.length > 12) { const i = this.spawned.findIndex(c => c !== P.car && !c.driver); if (i < 0) break; const old = this.spawned.splice(i, 1)[0]; try { old.dispose(); } catch (e) { } }
+    Game.notify('🛡 เสก ' + T.name, 'info'); this.say('เสก ' + T.name + ' แล้ว'); this.spawnCount();
+    if (this.spawnEnter && !P.car) { P.enterCar(car); RPUI.hide(); }
+  },
   tabGuns(Bd) {
     const c = hx('div', 'admCard', '<h4>🔫 ลบปืนทุกบัญชีตอนนี้</h4><p class="admNote">ผู้เล่นที่ออนไลน์จะถูกลบปืนทันที ส่วนบัญชีที่ออฟไลน์หรือกู้จากสำเนาในเครื่อง จะถูกลบตอนล็อกอินครั้งถัดไป ผู้เล่นซื้อปืนใหม่ได้ตามปกติหลังจากนั้น</p><div class="admRow"><button class="allguns">🔫 ลบปืนทุกบัญชี</button></div><p class="admInfo"></p>');
     Bd.appendChild(c); this.arm(c.querySelector('.allguns'), '', () => this.cmd('/clearguns')); this.gunInfo = c.querySelector('.admInfo'); this.drawGunInfo();
@@ -10044,7 +10084,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { Net, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice };
+  window.__api = { Net, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);

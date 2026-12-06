@@ -501,7 +501,7 @@ function command(c, text) {
       if (!crypto.timingSafeEqual(h(arg), h(cfg.adminCode))) { fail(k, 5, 300000); log('! wrong admin code from', c.name, c.ip); return sys('รหัสแอดมินไม่ถูกต้อง', c); }
       c.admin = true; send(c, { t: 'adm', on: 1 }); log('* admin mode ON for', c.name); return sys('✔ เปิดโหมดแอดมินแล้ว (ใช้ได้จนกว่าจะออกจากเกม) — พิมพ์ /help ดูคำสั่ง', c);
     }
-    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
+    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
   }
   if (!isAdmin) return sys('ไม่รู้จักคำสั่ง (พิมพ์ /help)', c);
   switch (cmd.toLowerCase()) {
@@ -521,6 +521,7 @@ function command(c, text) {
     case 'givecar': { const [to, car] = arg.split(/\s+/); return adminGrant(c, { k: 'car', to, car }); }
     case 'giveweapon': { const [to, w] = arg.split(/\s+/); return adminGrant(c, { k: 'weapon', to, w }); }
     case 'gacha': { const [kind, to, box] = arg.split(/\s+/); if (kind !== 'money' && kind !== 'car') return sys('ใช้: /gacha money|car ชื่อ|all [bronze|silver|gold]', c); return adminGrant(c, { k: kind === 'car' ? 'gcar' : 'gmoney', to, box }); }
+    case 'spawn': { const key = String(arg.split(/\s+/)[0] || '').toLowerCase(); if (!/^[a-z0-9_]{2,24}$/.test(key)) return sys('ใช้: /spawn รุ่นรถ เช่น /spawn ratel หรือ /spawn sedan (ดูรายชื่อในแผงแอดมิน แท็บ 🚗 เสกรถ)', c); log('* spawn', key, 'by', c.name); return send(c, { t: 'spawn', k: key }); }
     case 'say': return sys('📢 ' + arg);
     case 'time': { const h = parseFloat(arg); if (isFinite(h)) { setHour(((h % 24) + 24) % 24); bcast(worldMsg()); } return; }
     case 'rain': { const r = clamp(parseFloat(arg) || 0, 0, 1); world.rainTarget = r; world.nextWeather = Date.now() + 240000; bcast(worldMsg()); return; }
