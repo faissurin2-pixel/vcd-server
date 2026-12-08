@@ -332,6 +332,12 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 .cuY{background:#1f9d3f}.cuX{background:#d43a30}.cuM{background:#363a45}.cuM.on{background:#8a5a14}
 .admChk{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-right:10px}
 .admChk input{width:16px;height:16px}
+
+.phBk{display:flex;gap:6px;margin:6px 0 4px}.phBk input{flex:1;min-width:0;background:#1c1d22;border:1px solid #30323a;border-radius:14px;color:#fff;padding:8px 12px;font-size:13px;font-family:inherit;outline:none}.phBk input:disabled{opacity:.5}.phBk .rpBtn{flex:none}
+.phBkQ{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 8px}.phBkQ button{background:#26282f;border:none;color:#cfd3dc;border-radius:12px;padding:4px 9px;font-size:11px;font-family:inherit;cursor:pointer}.phBkQ button:hover{background:#33363f}
+.phBkH .rpTick small{color:#8b909c;font-size:10px}
+.phTabs{display:flex;gap:6px;margin:4px 0 8px}.phTabs button{flex:1;background:#26282f;border:none;color:#cfd3dc;border-radius:12px;padding:6px 4px;font-size:12px;font-family:inherit;cursor:pointer}.phTabs button.on{background:#2a7bf0;color:#fff}
+.phRk .rpTick small{font-size:10px}
 </style></head><body><div id="boot"><div class="bootBox"><h1>VICE CITY <span>DRIFT</span></h1><div class="bootBar"><i id="bootFill"></i></div><div id="bootTxt">กำลังโหลดเกม… 0%</div><p id="bootTip">ไฟล์เกมประมาณ 16 MB — ครั้งแรกอาจใช้เวลาสักครู่ ครั้งต่อไปเบราว์เซอร์จำไว้ จะเข้าเร็วขึ้นมาก</p><button id="bootRetry" class="hidden" onclick="location.reload()">รีเฟรชหน้านี้</button></div></div>
 <script>(function(){var f=document.getElementById('bootFill'),t=document.getElementById('bootTxt'),k=document.getElementById('bootTip'),r=document.getElementById('bootRetry');var cur=0,lim=0,lab='กำลังโหลดเกม…';function paint(){var v=Math.max(0,Math.min(100,Math.floor(cur)));if(f)f.style.width=v+'%';if(t)t.textContent=lab+' '+v+'%';}window.__bp=function(p,l,max){cur=Math.max(cur,p);lim=Math.max(cur,max||p);if(l)lab=l;paint();};setInterval(function(){if(lim>cur+0.5&&!window.__booted){cur+=(lim-cur)*0.035;paint();}},250);window.__bootFail=function(m){if(t)t.textContent='โหลดเกมไม่สำเร็จ';if(k)k.textContent=m||'ลองรีเฟรชหน้านี้ ถ้ายังไม่ได้ให้ลองเปลี่ยนเบราว์เซอร์ (แนะนำ Chrome/Edge รุ่นใหม่)';if(r)r.classList.remove('hidden');};window.addEventListener('error',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+(e&&e.message||'ไม่ทราบสาเหตุ'));});window.addEventListener('unhandledrejection',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+((e&&e.reason&&e.reason.message)||'ไม่ทราบสาเหตุ'));});})();</script>
 <canvas id="game"></canvas>
@@ -4761,6 +4767,20 @@ const Sound = {
   fireAmt(v) { if (!this.ok) return; this.fire.g.gain.setTargetAtTime(clamp(v, 0, 1) * 0.25, this.ctx.currentTime, 0.2); },
   sirenAmt(v, t0) { if (!this.ok) return; const t = this.ctx.currentTime; this.siren.sg.gain.setTargetAtTime(v * 0.06, t, 0.1); const ph = (t0 % 1.4) / 1.4; this.siren.so.frequency.setTargetAtTime(700 + 450 * (0.5 + 0.5 * Math.sin(ph * TAU)), t, 0.02); },
   hornOn(on) { if (!this.ok) return; this.horn.hg.gain.setTargetAtTime(on ? 0.11 : 0, this.ctx.currentTime, 0.015); },
+  // another player's car (the nearest one): its own engine + horn voice, volume follows distance. Built the first time it is needed.
+  remoteCar(on, rpm, load, vol, horn, pan) {
+    if (!this.ok) return; const c = this.ctx, t = c.currentTime;
+    if (!this.eng2) {
+      if (!on) return;
+      const eo = [c.createOscillator(), c.createOscillator(), c.createOscillator()]; eo[0].type = 'sawtooth'; eo[1].type = 'square'; eo[2].type = 'triangle';
+      const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 500; ef.Q.value = 2.2; const eg = c.createGain(); eg.gain.value = 0; const pn = c.createStereoPanner ? c.createStereoPanner() : null;
+      [0.5, 0.25, 0.6].forEach((v, i) => { const g = c.createGain(); g.gain.value = v; eo[i].connect(g); g.connect(ef); eo[i].start(); }); ef.connect(eg); if (pn) { eg.connect(pn); pn.connect(this.sfx); } else eg.connect(this.sfx);
+      const ho = [c.createOscillator(), c.createOscillator()]; ho[0].type = ho[1].type = 'square'; ho[0].frequency.value = 349; ho[1].frequency.value = 440; const hg = c.createGain(); hg.gain.value = 0; const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 1500;
+      ho.forEach(o => { o.connect(hf); o.start(); }); hf.connect(hg); hg.connect(this.sfx); this.eng2 = { eo, ef, eg, pn, hg };
+    }
+    const e = this.eng2, f = Math.max(18, rpm / 60 * 2); e.eo[0].frequency.setTargetAtTime(f, t, 0.05); e.eo[1].frequency.setTargetAtTime(f * 0.5, t, 0.05); e.eo[2].frequency.setTargetAtTime(f * 2.01, t, 0.05);
+    e.ef.frequency.setTargetAtTime(300 + load * 1100 + rpm * 0.25, t, 0.08); e.eg.gain.setTargetAtTime(on ? (0.03 + load * 0.07) * vol : 0, t, 0.1); e.hg.gain.setTargetAtTime(horn ? 0.09 * vol : 0, t, 0.02); if (e.pn) e.pn.pan.setTargetAtTime(clamp(pan || 0, -1, 1), t, 0.1);
+  },
   // one shots -----------------------------------------------------------
   _route(x, z, vol) {
     const c = this.ctx; let out = this.sfx, g = null;
@@ -6291,6 +6311,17 @@ class Car {
     this.color = colorHex; this.speed = 0; this.dragCd = T.cd; this.stuckT = 0; this.collisionCool = 0; this.id = Cars.length; this.pushed = 0; this.mission = false; this.owner = null; this.hornT = 0;
     this.buildMesh(colorHex); Cars.push(this); this.sync();
   }
+  // turn signals: four amber lamps (built the first time a signal is switched on), blinking 1.25 Hz; hazard = both sides
+  updateSignals() {
+    const T = this.T, host = this.body || this.root; if (!host) return;
+    if (!this.sigM) {
+      if (!this.sigL && !this.sigR) return; const geo = Car._sigGeo || (Car._sigGeo = new THREE.BoxGeometry(0.24, 0.12, 0.07)), mat = Car._sigMat || (Car._sigMat = new THREE.MeshBasicMaterial({ color: 0xffa21a, fog: false }));
+      const L = T.L || 4.5, W = T.W || 1.85, yf = T.noseY || 0.66, yr = T.tailY || 0.74, mk = (x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.visible = false; host.add(m); return m; };
+      this.sigM = { l: [mk(W / 2 - 0.17, yf, L / 2 - 0.05), mk(W / 2 - 0.17, yr, -L / 2 + 0.05)], r: [mk(-W / 2 + 0.17, yf, L / 2 - 0.05), mk(-W / 2 + 0.17, yr, -L / 2 + 0.05)] };
+    }
+    const ph = (performance.now() % 800) < 400, vl = !!this.sigL && ph && !this.wreck, vr = !!this.sigR && ph && !this.wreck;
+    for (const m of this.sigM.l) if (m.visible !== vl) m.visible = vl; for (const m of this.sigM.r) if (m.visible !== vr) m.visible = vr;
+  }
   buildMesh(colorHex) {
     if (this.T.model) return this.buildImported(colorHex);
     const T = this.T, g = this.geo, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
@@ -6507,6 +6538,7 @@ class Car {
     // lights
     const on = night > 0.3 && (this.mode !== 'parked' && this.engineOn || this.forceLights); this.lights = on; this.headMat === CarMat.head;
     this.pool.visible = on && near && !this.wreck; if (this.pool.visible) { this.pool.position.set(0, 0.06, T.L / 2 + 7); }
+    if (this.sigL || this.sigR || this.sigM) this.updateSignals();
     const br = this.brake > 0.1 || (this.reverse && false); this.tailMat.emissiveIntensity = br ? 2.2 : (on ? 0.9 : 0.25);
     // door animation
     // police lights
@@ -7120,7 +7152,7 @@ Human.prototype._animUpdate = function (dt, force) {
 //  NAV GRAPH, TRAFFIC / POLICE DRIVING AI, PARKED CARS
 // ============================================================================
 const NN = CITY_N + 1;
-const Game = { state: 'menu', money: 0, wanted: 0, heat: 0, time: 0, player: null, actors: [], packages: 0, kills: 0, stunts: 0, paused: false, msgQ: [], dtScale: 1 };
+const Game = { state: 'menu', money: 0, bank: 0, wanted: 0, heat: 0, time: 0, player: null, actors: [], packages: 0, kills: 0, stunts: 0, paused: false, msgQ: [], dtScale: 1 };
 const Actors = Game.actors;
 const DVx = [0, 1, 0, -1], DVz = [1, 0, -1, 0];
 const Nav = {
@@ -7708,12 +7740,12 @@ class Player extends Actor {
     if (!this.alive || Game.god || Game.over) return; let d = dmg; if (this.armor > 0) { const a = Math.min(this.armor, d * 0.6); this.armor -= a; d -= a; } this.hp -= d; this.hitFlash = Math.min(1, this.hitFlash + 0.5 + d / 60); this.human.hitT = 0.25; if (src && src.x !== undefined) Game.lastHurtFrom = [src.x, src.z, Game.time]; Sound.thump(this.x, this.z);
     if (this.hp <= 0) { this.hp = 0; this.die(src); }
   }
-  die(src) { if (!this.alive) return; this.alive = false; if (this.car) { const c = this.car; this.leaveCar(true); } this.human.kill(1); this.human.launch(rand(-1, 1), 2.5, rand(-1, 1)); this.human.aimTarget = 0; Game.over = { type: 'wasted', t: 0 }; Sound.fail(); Missions.fail('You died'); }
+  die(src) { if (!this.alive) return; this.alive = false; if (this.ride) this.leaveRide(false, true); if (this.car) { const c = this.car; this.leaveCar(true); } this.human.kill(1); this.human.launch(rand(-1, 1), 2.5, rand(-1, 1)); this.human.aimTarget = 0; Game.over = { type: 'wasted', t: 0 }; Sound.fail(); Missions.fail('You died'); }
   respawn(pos, keepMoney) {
-    const H = this.human; H.dead = false; H.rag = false; H.deadT = 0; H.landed = false; H.pivot.rotation.set(0, 0, 0); H.pivot.position.set(0, 0, 0); H.hitT = 0; H.reloadT = -1; this.alive = true; this.hp = 100; this.armor = 0; this.state = 'idle'; this.car = null; H.hidden = false; H.sitTarget = 0; H.sit = 0; this.place(pos[0], pos[1], rand(0, TAU)); this.vy = 0; H.grounded = true; Cam.yaw = this.h; Cam.pitch = 0.18; this.bustT = 0; Wanted.clear(); Game.over = null;
+    const H = this.human; H.dead = false; H.rag = false; H.deadT = 0; H.landed = false; H.pivot.rotation.set(0, 0, 0); H.pivot.position.set(0, 0, 0); H.hitT = 0; H.reloadT = -1; this.alive = true; this.hp = 100; this.armor = 0; this.state = 'idle'; this.car = null; H.hidden = false; H.sitTarget = 0; H.sit = 0; this.ride = null; this.rideSeat = 0; this.place(pos[0], pos[1], rand(0, TAU)); this.vy = 0; H.grounded = true; Cam.yaw = this.h; Cam.pitch = 0.18; this.bustT = 0; Wanted.clear(); Game.over = null;
     for (const a of Actors) if (a.kind === 'cop') { a.hostile = false; }
   }
-  nearestCar(r = 2.5) { let best = null, bd = r; for (const c of Cars) { if (c.wreck || c.dead || c.rpDisplay || Math.abs(c.y - this.y) >= 2.5) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)) + Math.hypot(dx, dz) * 0.01; if (d < bd) { bd = d; best = c; } } return best; }
+  nearestCar(r = 2.5) { let best = null, bd = r; for (const c of Cars) { if (c.wreck || c.dead || c.rpDisplay || c.net || Math.abs(c.y - this.y) >= 2.5) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)) + Math.hypot(dx, dz) * 0.01; if (d < bd) { bd = d; best = c; } } return best; }
   enterCar(c) {
     if (c.mode === 'traffic' || c.mode === 'police') { // carjack
       const a = new Actor('civ'); a.place(c.x + Math.cos(c.h) * 2.3, c.z - Math.sin(c.h) * 2.3, c.h + 1.5); a.scare(this.x, this.z, 12); a.keep = false; if (c.mode === 'police') Wanted.add(40, c.x, c.z, 'GRAND THEFT AUTO'); else Wanted.add(18, c.x, c.z, 'CARJACKING'); Game.notify(c.mode === 'police' ? 'POLICE CAR STOLEN' : 'CARJACKING', 'info'); Sound.doorOpen();
@@ -7721,9 +7753,25 @@ class Player extends Actor {
     c.mode = 'player'; c.engineOn = true; c.hand = false; c.driver = this; this.car = c; c.ai = null; c.mission = c.mission || false; c.siren = c.siren && c.T.police ? c.siren : false; c.doorTarget = 1; c.hand = false; setTimeout(() => { c.doorTarget = 0; Sound.doorClose(); }, 450); this.human.sitTarget = 1; this.human.aimTarget = 0; this.human.setWeapon('fists'); this.human.driving = true; Game.notify(c.T.name.toUpperCase(), 'vehicle'); Game.vehicleName = c.T.name; if (Radio.station === 0 || true) Radio.on = true; Cam.idle = 99;
   }
   leaveCar(forced) {
-    const c = this.car; if (!c) return; const H = this.human; this.car = null; c.driver = null; c.mode = 'parked'; c.hand = true; c.engineOn = false; c.throttle = 0; c.brake = 0; c.steerIn = 0; c.horn = false; c.doorTarget = 1; setTimeout(() => { c.doorTarget = 0; Sound.doorClose(); }, 700); Sound.hornOn(false);
+    const c = this.car; if (!c) return; const H = this.human; this.car = null; c.driver = null; c.sigL = c.sigR = false; c.mode = 'parked'; c.hand = true; c.engineOn = false; c.throttle = 0; c.brake = 0; c.steerIn = 0; c.horn = false; c.doorTarget = 1; setTimeout(() => { c.doorTarget = 0; Sound.doorClose(); }, 700); Sound.hornOn(false);
     const side = 1, ox = Math.cos(c.h) * (c.T.W / 2 + 0.9), oz = -Math.sin(c.h) * (c.T.W / 2 + 0.9); let px = c.x + ox, pz = c.z + oz; const [nx, nz] = pushOutCircle(this, px, pz, this.radius); this.place(nx, nz, c.h); H.sitTarget = 0; H.sit = 0; H.driving = false; H.hidden = false; this.setWeapon(this.cur); if (this.cur !== 'fists') this.human.setWeapon(this.cur);
     if (forced) { H.launch(c.vx * 0.5, 3, c.vz * 0.5); }
+  }
+  // ---- riding as a passenger in another online player's car (the server picks the seat; the car itself is the interpolated network copy)
+  nearestRide(r = 3.4) { if (!Net.online || this.ride) return null; let best = null, bd = r; for (const c of Cars) { if (!c.net || c.mode !== 'remote' || c.wreck || c.dead || Math.abs(c.y - this.y) >= 2.5) continue; const rp = Net.players.get(c.netOwner); if (!rp || rp.rcar !== c) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)); if (d < bd) { bd = d; best = c; } } return best; }
+  startRide(car, seat, name) { const H = this.human; this.ride = car; this.rideSeat = seat; this.rideName = name; this.crouching = false; H.hidden = true; H.group.visible = false; H.sitTarget = 1; H.driving = true; H.aimTarget = 0; Cam.idle = 99; Game.vehicleName = car.T.name; Game.notify('นั่งรถของ ' + name + ' — กด F เพื่อลง', 'info'); Sound.doorClose(); this.rideControl(0); }
+  rideControl(dt) {
+    const c = this.ride, H = this.human; if (!c) return;
+    if (!this.alive || c.wreck || c.dead || c.mode !== 'remote' || !Cars.includes(c)) { this.leaveRide(false, true); return; }
+    const seat = c.T.seat || { x: 0.4, y: 0.2, z: 0.1 }, sx0 = seat.x * (this.rideSeat === 2 ? 1 : -1), sz0 = this.rideSeat === 1 ? seat.z : seat.z - 0.95;
+    this.x = c.x + Math.cos(c.h) * sx0 + Math.sin(c.h) * sz0; this.z = c.z - Math.sin(c.h) * sx0 + Math.cos(c.h) * sz0; this.y = c.y + 0.35; this.h = c.h; this.vy = 0;
+    H.x = this.x; H.y = this.y; H.z = this.z; H.hidden = true; H.group.visible = false; H.speed = 0; H.localMx = H.localMz = 0; H.sitTarget = 1; H.driving = true; H.aimTarget = 0;
+    Game.prompt = c.speed < 9 ? 'กด F เพื่อลงจากรถ' : null; Game.vehicleName = c.T.name;
+  }
+  leaveRide(byServer, forced) {
+    const c = this.ride; if (!c) return; const H = this.human, seat = this.rideSeat; this.ride = null; this.rideSeat = 0; if (!byServer) Net.send({ t: 'rx' });
+    const off = (c.T.W || 1.9) / 2 + 0.9, sg = seat === 2 ? 1 : -1; const [nx, nz] = pushOutCircle(this, c.x + Math.cos(c.h) * off * sg, c.z - Math.sin(c.h) * off * sg, this.radius); this.place(nx, nz, c.h);
+    H.sitTarget = 0; H.sit = 0; H.driving = false; H.hidden = false; H.group.visible = true; this.setWeapon(this.cur); if (this.cur !== 'fists') this.human.setWeapon(this.cur); Game.vehicleName = ''; Sound.doorClose(); if (forced) H.launch((c.vx || 0) * 0.4, 2.5, (c.vz || 0) * 0.4);
   }
   reload() { const w = this.weapons[this.cur], d = WeaponDefs[this.cur]; if (!d.mag || this.human.reloadT >= 0 || w.mag >= d.mag || w.reserve <= 0) return; this.human.reloadT = 0; Sound.reload(); this.reloading = d.mag > 8 ? 1.5 : 1.1; }
   get head() { return this.y + (this.crouching ? 1.0 : 1.62); }
@@ -7733,8 +7781,8 @@ class Player extends Actor {
     if (Game.over) { H.speed = 0; if (this.car) { } return; }
     this.hitFlash = Math.max(0, this.hitFlash - dt * 1.5);
     if (this.reloading > 0) { this.reloading -= dt; if (this.reloading <= 0) { const w = this.weapons[this.cur], d = WeaponDefs[this.cur], need = d.mag - w.mag, take = Math.min(need, w.reserve); w.mag += take; w.reserve -= take; this.reloading = 0; } }
-    if (Input.hit('KeyF') || Input.hit('KeyE') || Input.hit('PadY')) { if (this.car) { if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); } }
-    if (this.car) this.driveControl(dt); else this.footControl(dt);
+    if (Input.hit('KeyF') || Input.hit('KeyE') || Input.hit('PadY')) { if (this.ride) { if (this.ride.speed < 9) this.leaveRide(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else if (this.car) { if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); else { const rc = this.nearestRide(); if (rc) Net.boardCar(rc); } } }
+    if (this.ride) this.rideControl(dt); else if (this.car) this.driveControl(dt); else this.footControl(dt);
     if (Input.hit('KeyV') || Input.hit('PadBack')) { if (this.car) Cam.view = (Cam.view + 1) % 3; }
     const lb = (Input.keys['KeyQ'] || Input.keys['PadLB']);
   }
@@ -7786,7 +7834,7 @@ class Player extends Actor {
       if (this.meleeHit >= 0) { this.meleeHit -= dt; if (this.meleeHit < 0) { const h = Combat.melee(this, wd.range, wd.dmg * (this.cur === 'fists' ? (Math.random() < 0.2 ? 1.6 : 1) : 1)); if (!h) Sound.noise(0.07, 800, 300, 0.2); this.meleeHit = -1; } }
     }
     // enter prompt
-    const c = this.nearestCar(); Game.prompt = c ? (c.mode === 'traffic' || c.mode === 'police' ? 'Press F to carjack' : 'Press F to enter ' + c.T.name) : null;
+    const c = this.nearestCar(), rc = c ? null : this.nearestRide(); Game.prompt = c ? (c.mode === 'traffic' || c.mode === 'police' ? 'Press F to carjack' : 'Press F to enter ' + c.T.name) : rc ? 'กด F เพื่อนั่งรถของ ' + Net.driverName(rc) : null;
   }
   shoot(wd, w) {
     const H = this.human; this.fireT = wd.rate; w.mag--; this.aimHold = 0.9; if (!(this.aiming || this.wantAim)) { H.aimTarget = 1; this.h += angDiff(this.h, Cam.yaw) * 0.8; }
@@ -7808,6 +7856,8 @@ class Player extends Actor {
     else if (fw > 0.02 && bk > 0.02) { c.brake = bk; }
     if (Math.abs(u) < 0.6 && fw < 0.02 && bk < 0.02) c.reverse = u < -0.2 ? c.reverse : false;
     c.hand = Input.down('Space') || !!pd.b; c.horn = Input.down('KeyH') || !!pd.ls; Sound.hornOn(c.horn && !c.dead);
+    if (Input.hit('Comma')) { c.sigL = !c.sigL; c.sigR = false; Sound.click(); } if (Input.hit('Period')) { c.sigR = !c.sigR; c.sigL = false; Sound.click(); } if (Input.hit('KeyJ')) { c.sigL = c.sigR = !(c.sigL && c.sigR); Sound.click(); }
+    if (c.sigL !== c.sigR) { const s = c.sigL ? c.steerIn : -c.steerIn; if (s > 0.45) c.sigArm = true; else if (c.sigArm && s < 0.12) { c.sigL = c.sigR = false; c.sigArm = false; } } else c.sigArm = false; // self-cancelling after the turn, like a real indicator
     if (Input.hit('KeyL')) { c.forceLights = !c.forceLights; Sound.click(); } if (Input.hit('KeyR') || Input.hit('PadDR')) { Game.notify(Radio.cycle(), 'radio'); Radio.on = Radio.station !== 0; }
     if (c.T.police && Input.hit('KeyG')) { c.siren = !c.siren; }
     // seat the human
@@ -7820,7 +7870,7 @@ class Player extends Actor {
 }
 // ---------------------------------------------------------------- camera
 function updateCamera(dt) {
-  const P = Game.player, c = P.car, H = P.human, pd = Input.padNow || {}; const sens = Settings.sens * 0.0022, iy = Settings.invertY ? -1 : 1;
+  const P = Game.player, c = P.car || P.ride, H = P.human, pd = Input.padNow || {}; const sens = Settings.sens * 0.0022, iy = Settings.invertY ? -1 : 1;
   if (!Game.over && !Game.paused && Game.state === 'play') {
     const mdx = Input.dx * sens, mdy = Input.dy * sens * iy, kx = ((Input.down('ArrowLeft') ? 1 : 0) - (Input.down('ArrowRight') ? 1 : 0)) * 2.2 * dt, ky = c ? 0 : ((Input.down('ArrowDown') ? 1 : 0) - (Input.down('ArrowUp') ? 1 : 0)) * 1.4 * dt, padx = (pd.rx || 0) * 2.4 * dt * Settings.sens + kx, pady = ((pd.ry || 0) * 1.6 * dt * Settings.sens + ky) * iy;
     if (Cam.view === 2 && c) { Cam.lookYaw = clamp(Cam.lookYaw - mdx - padx, -2.4, 2.4); Cam.lookPitch = clamp(Cam.lookPitch + (mdy + pady) * 0.0 - mdy - pady, -0.7, 0.7); if (Math.abs(mdx) + Math.abs(mdy) > 0.0001 || Math.abs(padx) + Math.abs(pady) > 0) Cam.idle = 0; else { Cam.idle += dt; if (Cam.idle > 1.2) { Cam.lookYaw = damp(Cam.lookYaw, 0, 3, dt); Cam.lookPitch = damp(Cam.lookPitch, 0, 3, dt); } } }
@@ -8200,6 +8250,7 @@ class RemotePlayer extends Actor {
     if (dead && this.alive) { this.alive = false; this.state = 'dead'; this.allow(() => { H.kill(Math.random() < 0.5 ? 1 : -1); H.launch(rand(-1, 1), 2.5, rand(-1, 1)); }); H.aimTarget = 0; if (this.rcar) Net.releaseCar(this); }
     else if (!dead && !this.alive) { this.alive = true; this.state = 'idle'; this.allow(() => { H.dead = false; H.rag = false; H.deadT = 0; H.landed = false; }); H.pivot.rotation.set(0, 0, 0); H.pivot.position.set(0, 0, 0); H.hitT = 0; H.reloadT = -1; }
     if (!this.alive) { H.hidden = false; return; } // corpse: the ragdoll runs inside Human.update
+    if ((e.f & 128) && !e.c) { if (this.rcar) Net.releaseCar(this); this.car = null; H.hidden = true; this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h; return; } // rider inside somebody's car
     if (e.c) { const car = Net.syncCar(this, e); this.car = car; if (car) { H.hidden = true; this.x = car.x; this.y = car.y; this.z = car.z; this.h = car.h; return; } }
     else if (this.rcar) Net.releaseCar(this);
     this.car = null; H.hidden = false; H.driving = false; H.sitTarget = 0;
@@ -8214,11 +8265,11 @@ class RemotePlayer extends Actor {
 const Net = {
   online: false, ws: null, id: 0, name: '', token: null, http: '', profile: null, server: { name: '', max: 16, daySec: 1200 }, world: { h: 17.2, rain: 0 },
   players: new Map(), cars: new Map(), info: new Map(), roster: [], ping: 0, tags: null, sendT: 0, lastStr: '', lastSent: 0, protectT: 0, saveT: 12, carSeq: 0, chatOpen: false, mode: 'online', recon: 0, wantClose: false, inExpl: false, lastAtk: -1, tagV: null, boardT: 0, pendingEnter: false, serverSeen: 0,
-  rtt: 0,
+  rtt: 0, taxi: { duty: false, st: 'idle', reqs: [] }, paxMode: 0, pax: [], pendingRide: null, paxSentWs: null, paxSentV: -1,
 
   // ------------------------------------------------ boot / menu UI
   init() {
-    this.tags = $('ntags'); this.tagV = new THREE.Vector3();
+    this.tags = $('ntags'); this.tagV = new THREE.Vector3(); try { this.paxMode = Math.max(0, Math.min(2, parseInt(localStorage.getItem('vcd_pax') || '0', 10) || 0)); } catch (e) { }
     const fromFile = !/^https?:$/.test(location.protocol); try { this.mode = localStorage.getItem('vcd_mode') || (fromFile ? 'off' : 'online'); } catch (e) { this.mode = fromFile ? 'off' : 'online'; }
     if (fromFile) $('nServer').classList.remove('hidden'); try { $('nServer').value = localStorage.getItem('vcd_server') || ''; $('nUser').value = localStorage.getItem('vcd_user') || ''; } catch (e) { }
     this.noHost = fromFile; if (!fromFile) this.probeHost(); // served by a plain static host (Netlify, GitHub Pages...) → the player has to tell us where the game server is
@@ -8286,14 +8337,14 @@ const Net = {
     this.admin = !!m.admin; AdminUI.sync();
     this.id = m.id; this.name = m.name; this.server = m.server; this.world = m.world; if (!this.online) this.profile = m.profile;
     this.info.clear(); for (const p of m.players) this.info.set(p.id, p); this.roster = m.players.concat([{ id: m.id, name: m.name, k: m.profile.pvpKills, d: m.profile.pvpDeaths, ping: 0 }]);
-    if (this.online) { this.clearRemote(); this.addChat({ sys: 1, m: '✔ เชื่อมต่อใหม่สำเร็จ' }); this.recon = 0; this.retrying = false; this.resumeTried = false; clearTimeout(this.rt); $('netlost').classList.add('hidden'); this.applyWorld(m.world, true); return; } // reconnect while playing
+    if (this.online) { if (this.hold) { Game.bank = m.profile.bank | 0; this.hold = 0; } this.taxi = { duty: false, st: 'idle', reqs: [] }; this.fareDue = null; this.taxiHud(false); this.clearRemote(); this.addChat({ sys: 1, m: '✔ เชื่อมต่อใหม่สำเร็จ' }); this.recon = 0; this.retrying = false; this.resumeTried = false; clearTimeout(this.rt); $('netlost').classList.add('hidden'); this.applyWorld(m.world, true); return; } // reconnect while playing
     this.pendingEnter = true; const p = this.profile; $('nWho').textContent = this.name; $('nStat').textContent = this.server.name + ' · ออนไลน์ ' + this.roster.length + '/' + this.server.max + ' · เงิน $' + Math.floor(p.money).toLocaleString() + ' · ฆ่า ' + p.pvpKills + ' / ตาย ' + p.pvpDeaths;
     this.msg(this.restored ? 'เซิร์ฟเวอร์ลืมบัญชีนี้ (รีเซ็ต) — กู้จากข้อมูลสำรองในเครื่องคุณสำเร็จ' : 'เข้าสู่ระบบสำเร็จ', true); this.setMode('online');
   },
   logout() { this.admin = false; AdminUI.sync(); this.wantClose = true; try { this.ws && this.ws.close(); } catch (e) { } this.ws = null; this.pendingEnter = false; this.token = null; $('nPass').value = ''; this.msg(''); this.setMode('online'); this.wantClose = false; },
   enter() { // called from a click (so the pointer-lock request is allowed)
     if (!this.pendingEnter || !this.profile) return; const p = this.profile, P = Game.player; this.pendingEnter = false;
-    Game.money = p.money; P.weapons = { fists: { mag: 0, reserve: 0 } }; for (const k in p.weapons) if (WeaponDefs[k]) P.weapons[k] = { mag: p.weapons[k][0], reserve: p.weapons[k][1] };
+    Game.money = p.money; Game.bank = p.bank | 0; this.hold = 0; this.dailyDone = false; this.dailyT = 0; this.taxi = { duty: false, st: 'idle', reqs: [] }; this.fareDue = null; this.taxiHud(false); P.weapons = { fists: { mag: 0, reserve: 0 } }; for (const k in p.weapons) if (WeaponDefs[k]) P.weapons[k] = { mag: p.weapons[k][0], reserve: p.weapons[k][1] };
     P.armor = p.armor || 0; Game.packages = p.packages || 0; Game.missions = p.missions || 0; Game.kills = p.kills || 0; P.cur = P.weapons[p.cur] ? p.cur : 'fists'; P.weaponKey = P.cur; P.human.setWeapon(P.cur); P.hp = 100;
     RP.load(p.rp); if (p.pos) { P.place(p.pos[0], p.pos[1], P.h); Cam.yaw = P.h; } RP.spawnNew();
     this.online = true; Atmos.daySec = this.server.daySec || 1200; try { $('sTime').disabled = true; } catch (e) { } this.applyWorld(this.world, true);
@@ -8334,6 +8385,17 @@ const Net = {
       case 'inbox': case 'thread': case 'sms': case 'smsok': case 'perr': case 'ring': case 'callst': case 'cmute': Phone.onNet(m); break;
       case 'vault': this.vaultPut(this.name, m.v); break;
       case 'spawn': AdminUI.onSpawn(m); break;
+      case 'rb': this.onRubber(m); break;
+      case 'txr': this.taxi.reqs = m.l || []; RP.taxiRefresh(); break;
+      case 'txs': this.onTaxi(m); break;
+      case 'txf': this.fareDue = m; break;
+      case 'txpaid': this.hold = 0; this.resync = false; Game.money = Math.max(0, Game.money - (m.cash | 0)); Game.bank = Math.max(0, (Game.bank || 0) - (m.bank | 0)); if (m.n > 0) { Game.notify('🚕 จ่ายค่าโดยสาร ' + fmtM(m.n) + ' ให้ ' + m.drv + (m.n < m.fare ? ' (เงินไม่พอ — ค่าโดยสารเต็ม ' + fmtM(m.fare) + ')' : ''), 'cash'); this.addChat({ sys: 1, m: '🚕 จ่ายค่าโดยสาร ' + fmtM(m.n) + ' ให้ ' + m.drv }); } RP.bankRefresh(); break;
+      case 'daily': this.dailyInfo = m; if (m.ok) this.addChat({ sys: 1, m: '🎁 รางวัลล็อกอินรายวัน วันที่ ' + m.s + ' ติดต่อกัน: ' + fmtM(m.n) + ' · พรุ่งนี้ ' + fmtM(m.next) }); else if (m.why) this.addChat({ sys: 1, m: '🎁 รับรางวัลรายวันไม่ได้: ' + m.why }); RP.rankRefresh(); break;
+      case 'lb': this.lbData = m; RP.rankRefresh(); break;
+      case 'pend': case 'payok': case 'payerr': case 'claimed': case 'bank': this.onBankMsg(m); break;
+      case 'rq': { const pr = this.pendingRide; this.pendingRide = null; const P = Game.player; if (!m.ok) { Game.notify(m.m || 'ขึ้นรถไม่ได้', 'info'); break; } const rp = this.players.get(m.o), car = rp && rp.rcar; if (!pr || !car || P.car || P.ride || !P.alive) { this.send({ t: 'rx' }); break; } P.startRide(car, m.seat, m.n); break; }
+      case 'rx': { const P = Game.player; if (P.ride) { P.leaveRide(true, true); if (m.m) Game.notify(m.m, 'info'); } break; }
+      case 'pax': { const old = new Map((this.pax || []).map(p => [p.id, p.n])), now = new Map((m.l || []).map(p => [p.id, p.n])); for (const [id, n] of now) if (!old.has(id)) this.addChat({ sys: 1, m: '🚗 ' + n + ' ขึ้นรถของคุณ' }); for (const [id, n] of old) if (!now.has(id)) this.addChat({ sys: 1, m: '🚪 ' + n + ' ลงจากรถของคุณ' }); this.pax = m.l || []; break; }
       case 'adm': this.admin = !!m.on; AdminUI.sync(); if (m.on) this.addChat({ sys: 1, m: '🛡 โหมดแอดมินเปิดอยู่ — แตะปุ่ม Alt เปิดหน้าจอแอดมิน' }); break;
       case 'alist': AdminUI.onList(m); break;
       case 'strip': AdminUI.strip(); break;
@@ -8370,9 +8432,63 @@ const Net = {
   },
   hitCar(c, dmg) { if (c.net && c.netOwner && !c.wreck) this.send({ t: 'hitcar', v: c.netOwner, d: r2(dmg) }); },
   onDie(src) { this.send({ t: 'died', w: src && src.kind === 'remote' ? '' : 'wasted' }); },
+  profileObj() { const P = Game.player, c = P.car || P.ride; const w = {}; for (const k in P.weapons) if (k !== 'fists') w[k] = [P.weapons[k].mag | 0, P.weapons[k].reserve | 0]; return { money: Math.floor(Game.money), bank: Math.floor(Game.bank || 0), weapons: w, cur: P.cur, armor: Math.round(P.armor), packages: Game.packages | 0, missions: Game.missions | 0, kills: Game.kills | 0, pos: [r2(c ? c.x : P.x), r2(c ? c.z : P.z)], rp: RP.save() }; },
   saveProfile(final) {
-    if (!this.online) return; const P = Game.player, c = P.car; const w = {}; for (const k in P.weapons) if (k !== 'fists') w[k] = [P.weapons[k].mag | 0, P.weapons[k].reserve | 0];
-    this.send({ t: 'save', p: { money: Math.floor(Game.money), weapons: w, cur: P.cur, armor: Math.round(P.armor), packages: Game.packages | 0, missions: Game.missions | 0, kills: Game.kills | 0, pos: [r2(c ? c.x : P.x), r2(c ? c.z : P.z)], rp: RP.save() } });
+    if (!this.online || this.hold) return; // no saves while a bank operation is in flight: the server changes the stored balance itself and the answer has to land first
+    this.send({ t: 'save', p: this.profileObj() });
+  },
+  remoteAudio(dt) { // engine + horn of the nearest other-player car (one voice only, so many players do not cost audio threads)
+    this.raT = (this.raT || 0) - dt; if (this.raT > 0) return; this.raT = 0.08;
+    const cam = camera.position; let best = null, bd = 80 * 80;
+    for (const rp of this.players.values()) { const c = rp.rcar; if (!c || c.wreck || c.dead || !c.engineOn) continue; const d = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2; if (d < bd) { bd = d; best = c; } }
+    if (!best) { if (this.raOn) { Sound.remoteCar(false, 800, 0, 0, false); this.raOn = false; } return; }
+    const d = Math.sqrt(bd), vol = Math.pow(clamp(1 - d / 80, 0, 1), 1.6), sp = Math.abs(best.u || 0), load = clamp(sp / 40, 0, 1), rpm = 850 + clamp(sp / 45, 0, 1) * 5200 + (best.throttle > 0 ? 300 : 0);
+    const fx = Math.sin(Cam.yaw), fz = Math.cos(Cam.yaw), side = ((best.x - cam.x) * fz - (best.z - cam.z) * fx) / Math.max(1, d); // rough left/right of the listener
+    this.raOn = true; Sound.remoteCar(true, rpm, load, vol, !!best.horn, -side * 0.8);
+  },
+  // ------------------------------------------------ taxi: server pairs driver and passenger and meters the ride, the client only shows it
+  taxiCall() { const wp = Game.waypoint; this.send({ t: 'tx', op: 'call', dx: wp ? Math.round(wp.x) : undefined, dz: wp ? Math.round(wp.z) : undefined }); },
+  taxiHud(on, txt) { let e = this._txHud; if (!e) { e = this._txHud = document.createElement('div'); e.style.cssText = 'position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:30;background:rgba(10,12,16,.78);color:#ffd23a;font:700 15px system-ui,sans-serif;padding:6px 14px;border-radius:18px;pointer-events:none;display:none;white-space:nowrap'; document.body.appendChild(e); } e.style.display = on ? 'block' : 'none'; if (on) e.textContent = txt; },
+  onTaxi(m) {
+    const T = this.taxi, drv = T.duty; let msg = null;
+    switch (m.st) {
+      case 'wait': T.st = 'wait'; msg = '🚕 กำลังหาแท็กซี่… (' + m.n + ' คนขับออนไลน์)' + (m.n ? '' : ' — ตอนนี้ยังไม่มีคนขับ ระบบจะรอ 90 วินาที'); break;
+      case 'go':
+        if (drv) { T.st = 'go'; T.job = { pid: m.pid, pn: m.pn, x: m.x, z: m.z, dx: m.dx, dz: m.dz }; msg = '🚕 รับงาน: ไปรับ ' + m.pn; RP.setWaypoint(m.x, m.z, 'รับผู้โดยสาร ' + m.pn); }
+        else { T.st = 'go'; T.job = { drv: m.drv, id: m.id }; msg = '🚕 ' + m.drv + ' กำลังมารับคุณ — เมื่อรถมาถึงให้กด F ที่รถเพื่อขึ้น'; } break;
+      case 'ride': T.st = 'ride'; T.meter = { d: 0, fare: 60 }; if (drv && m.dest) RP.setWaypoint(m.dest[0], m.dest[1], 'ปลายทางผู้โดยสาร'); msg = '🚕 เริ่มเดินทาง — มิเตอร์เริ่มวิ่ง'; break;
+      case 'meter': T.meter = m; break;
+      case 'cancel': T.st = 'idle'; T.job = null; T.meter = null; msg = '🚕 ' + m.m; break;
+      case 'err': msg = '🚕 ' + m.m; break;
+      case 'done': T.st = 'idle'; T.job = null; T.meter = null; if (drv) { msg = '🚕 จบงาน — ได้ค่าโดยสาร ' + fmtM(m.n) + (m.short > 0 ? ' (ผู้โดยสารจ่ายไม่ครบ ขาด ' + fmtM(m.short) + ')' : '') + ' เข้าบัญชีธนาคาร'; this.addChat({ sys: 1, m: msg }); msg = null; } break;
+    }
+    if (msg) { Game.notify(msg, 'info'); }
+    this.taxiHud(T.st === 'ride' && !!T.meter, '🚕 ' + fmtM((T.meter || {}).fare || 0) + ' · ' + (T.meter ? T.meter.d : 0) + ' ม.');
+    RP.taxiRefresh();
+  },
+  lbReq() { const n = performance.now(); if (!this.online || n - (this.lbReqT || 0) < 1200) return; this.lbReqT = n; this.send({ t: 'lb' }); },
+  onRubber(m) { // the server refused our reported position (too far / too fast): put the player back where it last accepted us
+    const P = Game.player; if (!P || !P.alive || !isFinite(m.x) || !isFinite(m.z)) return; const c = P.car;
+    if (c) { c.x = m.x; c.z = m.z; c.y = groundY(m.x, m.z); c.vx = c.vz = c.vy = 0; c.speed = 0; c.u = c.v = c.r = 0; if (c.sync) c.sync(); } else if (!P.ride) P.place(m.x, m.z, P.h);
+    const n = performance.now(); if (n - (this.rbNoteT || 0) > 8000) { this.rbNoteT = n; Game.notify('⚠ เซิร์ฟเวอร์ดึงตำแหน่งกลับ (เคลื่อนที่เร็ว/ไกลเกินจริง)', 'info'); }
+  },
+  // ------------------------------------------------ bank: the server debits / credits the stored balance, the client only mirrors it
+  payTo(name, n) { if (!this.online || this.hold || Game.over) return false; this.hold = performance.now() + 6000; this.send({ t: 'pay', to: String(name).trim().toLowerCase(), n, p: this.profileObj() }); return true; },
+  claim() { if (!this.online || this.hold) return; this.hold = performance.now() + 6000; this.send({ t: 'claim', p: this.profileObj() }); },
+  bankReq() { const n = performance.now(); if (!this.online || n - (this.bankReqT || 0) < 800) return; this.bankReqT = n; this.send({ t: 'bank' }); },
+  bankTick() { // called every frame while online: timeouts and the automatic claim of money that was sent to us
+    const n = performance.now();
+    if (this.hold && n > this.hold) { if (!this.resync) { this.resync = true; this.hold = n + 6000; this.send({ t: 'bank' }); } else { this.resync = false; this.hold = 0; } } // no answer: ask the server what the balance really is
+    else if (!this.hold && this.pendAmt > 0 && !Game.over && Game.player.alive) this.claim();
+  },
+  onBankMsg(m) {
+    switch (m.t) {
+      case 'pend': this.pendAmt = m.a | 0; break;
+      case 'payok': this.hold = 0; this.resync = false; Game.bank = Math.max(0, (Game.bank | 0) - m.n); this.bankInfo && (this.bankInfo.left = m.left); Game.notify('🏦 โอน ' + fmtM(m.n) + ' ให้ ' + m.to + ' แล้ว', 'cash'); this.addChat({ sys: 1, m: '🏦 โอน ' + fmtM(m.n) + ' ให้ ' + m.to }); this.bankReqT = 0; this.bankReq(); RP.bankRefresh(true); break;
+      case 'payerr': this.hold = 0; this.resync = false; Game.notify('🏦 ' + m.m, 'info'); RP.bankRefresh(true); break;
+      case 'claimed': this.hold = 0; this.resync = false; this.pendAmt = 0; if (m.a > 0) { Game.bank = (Game.bank | 0) + m.a; for (const [n, a] of m.l) this.addChat({ sys: 1, m: '🏦 ' + n + ' โอนเงิน ' + fmtM(a) + ' เข้าบัญชีของคุณ' }); Game.notify('🏦 ได้รับเงินโอน ' + fmtM(m.a), 'cash'); Sound.pickup && Sound.pickup(); this.bankReqT = 0; this.bankReq(); } RP.bankRefresh(); break;
+      case 'bank': this.bankInfo = m; if (this.resync) { Game.bank = m.bal | 0; this.hold = 0; this.resync = false; } RP.bankRefresh(); break;
+    }
   },
 
   // ------------------------------------------------ incoming gameplay events
@@ -8399,12 +8515,15 @@ const Net = {
 
   // ------------------------------------------------ vehicles
   carHex(c) { const col = c.paintCol.clone(); col.convertLinearToSRGB(); return col.getHex(); },
+  boardCar(car) { if (!this.online || this.pendingRide || Game.player.ride) return; const rp = this.players.get(car.netOwner); if (!rp || rp.rcar !== car) { Game.notify('รถคันนี้ไม่มีคนขับ', 'info'); return; } this.pendingRide = { car, t: 3 }; this.send({ t: 'rq', o: car.netOwner }); },
+  driverName(car) { const rp = this.players.get(car.netOwner); return rp ? rp.netName : '?'; },
+  setPax(v) { this.paxMode = Math.max(0, Math.min(2, v | 0)); try { localStorage.setItem('vcd_pax', String(this.paxMode)); } catch (e) { } },
   syncCar(rp, e) {
     const c = e.c; if (!CarTypes[c[0]]) return null; const key = rp.netId * 100000 + c[2]; let car = this.cars.get(key);
     if (!car) { const fm = Car.forceModel; Car.forceModel = true; car = new Car(c[0], c[1], c[3], c[5], c[6]); Car.forceModel = fm; car.net = true; car.netKey = key; car.netOwner = rp.netId; car.mode = 'remote'; car.netCol = c[1]; car.ghostT = 0; car.wreckT = 0; this.cars.set(key, car); }
     rp.rcar = car; car.ghostT = 0; if (car.mode !== 'wreck') car.mode = 'remote';
     if (!car.wreck) {
-      const fl = c[12] | 0; car.x = c[3]; car.y = c[4]; car.z = c[5]; car.h = c[6]; car.pitch = c[7]; car.roll = c[8]; car.u = c[9]; car.v = c[10]; car.delta = c[11]; car.engineOn = !!(fl & 1); car.siren = !!(fl & 2) && !!car.T.police; car.brake = (fl & 8) ? 1 : 0; car.reverse = !!(fl & 16); car.hand = !!(fl & 32); car.speed = Math.abs(c[9]); car.r = 0; car.air = false; car.vy = 0;
+      const fl = c[12] | 0; car.x = c[3]; car.y = c[4]; car.z = c[5]; car.h = c[6]; car.pitch = c[7]; car.roll = c[8]; car.u = c[9]; car.v = c[10]; car.delta = c[11]; car.engineOn = !!(fl & 1); car.siren = !!(fl & 2) && !!car.T.police; car.brake = (fl & 8) ? 1 : 0; car.reverse = !!(fl & 16); car.hand = !!(fl & 32); car.horn = !!(fl & 4); car.sigL = !!(fl & 128); car.sigR = !!(fl & 256); car.speed = Math.abs(c[9]); car.r = 0; car.air = false; car.vy = 0;
       car.vx = Math.sin(c[6]) * c[9] + Math.cos(c[6]) * c[10]; car.vz = Math.cos(c[6]) * c[9] - Math.sin(c[6]) * c[10]; car.health = c[13];
       if (c[1] !== car.netCol) { car.netCol = c[1]; try { car.setPaint(c[1]); } catch (er) { } }
       if (c[13] <= 0) { car.health = 0; car.explode(); }
@@ -8418,18 +8537,19 @@ const Net = {
     const P = Game.player, H = P.human, c = P.car;
     const f = (H.aimTarget > 0.5 ? 1 : 0) | (P.crouching ? 2 : 0) | (!P.alive ? 4 : 0) | (c ? 8 : 0) | (H.reloadT >= 0 ? 16 : 0) | (P.sprint ? 32 : 0);
     const o = { t: 's', p: [r2(c ? c.x : P.x), r2(c ? c.y : P.y), r2(c ? c.z : P.z), r3(P.h), r2(H.speed || 0), r2(H.localMx || 0), r2(H.localMz || 0), r2(H.aimPitch || 0), r2(H.crouch || 0), f], w: c ? 'fists' : P.cur };
-    if (c && P.alive && (!c.wreck || (c.netWreckT = (c.netWreckT || 0) + 1) < 40)) { if (!c.netId) c.netId = ++this.carSeq; const fl = (c.engineOn ? 1 : 0) | (c.siren ? 2 : 0) | (c.horn ? 4 : 0) | ((c.brake > 0.1) ? 8 : 0) | (c.reverse ? 16 : 0) | (c.hand ? 32 : 0) | (c.wreck ? 64 : 0);
+    if (c && P.alive && (!c.wreck || (c.netWreckT = (c.netWreckT || 0) + 1) < 40)) { if (!c.netId) c.netId = ++this.carSeq; const fl = (c.engineOn ? 1 : 0) | (c.siren ? 2 : 0) | (c.horn ? 4 : 0) | ((c.brake > 0.1) ? 8 : 0) | (c.reverse ? 16 : 0) | (c.hand ? 32 : 0) | (c.wreck ? 64 : 0) | (c.sigL ? 128 : 0) | (c.sigR ? 256 : 0);
       o.c = [c.key, this.carHex(c), c.netId, r2(c.x), r2(c.y), r2(c.z), r3(c.h), r3(c.pitch + (c.groundPitch || 0)), r3(c.roll), r2(c.u), r2(c.v), r3(c.delta), fl, c.wreck ? 0 : Math.max(1, Math.round(c.health))]; }
     return o;
   },
   update(dt) {
     if (!this.online) return; const P = Game.player, now = performance.now() / 1000;
-    this.protectT = Math.max(0, this.protectT - dt);
+    this.protectT = Math.max(0, this.protectT - dt); if (this.pendingRide && (this.pendingRide.t -= dt) <= 0) this.pendingRide = null;
+    if (this.paxSentWs !== this.ws || this.paxSentV !== this.paxMode) { if (this.ws && this.ws.readyState === 1) { this.paxSentWs = this.ws; this.paxSentV = this.paxMode; this.send({ t: 'pxm', v: this.paxMode }); } }
     // outgoing state
     if (now - this.sendT >= NET_SEND) { this.sendT = now; const s = this.buildState(), str = JSON.stringify(s); if (str !== this.lastStr || now - this.lastSent > 0.35) { this.lastStr = str; this.lastSent = now; this.send(s); } } // wall-clock gated: low-fps machines still send on time
     // melee swing animation for the others
     const at = P.human.attackT; if (at >= 0 && this.lastAtk < 0 && !P.car) this.send({ t: 'fire', w: P.cur }); this.lastAtk = at;
-    this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 12; this.saveProfile(); }
+    this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 12; this.saveProfile(); } this.bankTick(); this.remoteAudio(dt); if (this.fareDue && !this.hold) { this.fareDue = null; this.hold = performance.now() + 6000; this.send({ t: 'tx', op: 'pay', p: this.profileObj() }); } if (!this.dailyDone && Game.player && Game.player.alive && !Game.over && (this.dailyT = (this.dailyT || 0) + dt) > 8) { this.dailyDone = true; this.send({ t: 'daily' }); }
     // remote cars: ghosts / wrecks time out
     for (const [k, c] of this.cars) { if (c.ghostT > 0) { c.ghostT += dt; if (c.ghostT > 90) { c.dispose(); this.cars.delete(k); } } else if (c.wreck && c.wreckT > 0) { c.wreckT += dt; if (c.wreckT > 40) { c.dispose(); this.cars.delete(k); } } }
     // players that stopped sending
@@ -8465,7 +8585,7 @@ const Net = {
     const pc = document.querySelector('.phChat'); if (pc) { const d = document.createElement('div'); d.className = 'phMsg' + (m.sys ? ' sys' : ''); d.textContent = el.textContent; pc.appendChild(d); pc.scrollTop = 1e6; } // phone Messages app is open
   },
   // ------------------------------------------------ map / radar
-  blips() { const out = []; if (!this.online) return out; for (const rp of this.players.values()) if (rp.alive && rp.buf.length) out.push({ x: rp.x, z: rp.z, c: '#59c8ff', s: 'ci', r: 4.5, l: rp.netName }); return out; },
+  blips() { const out = []; if (!this.online) return out; for (const rp of this.players.values()) if (rp.alive && rp.buf.length) { const fr = Phone.isFriend(rp.netName.toLowerCase()); out.push(fr ? { x: rp.x, z: rp.z, c: '#ffd23a', s: 'ic', ic: '★', r: 7, l: '★ ' + rp.netName } : { x: rp.x, z: rp.z, c: '#59c8ff', s: 'ci', r: 4.5, l: rp.netName }); } return out; },
 };
 
 // ---- 07d_rp.js
@@ -8830,7 +8950,7 @@ const RP = {
     root.querySelector('.phBar').onclick = () => { if (this.phoneApp) { this.phoneApp = null; RPUI.render(); } else RPUI.hide(); };
     const APPS = [
       ['contacts', 'Contacts', '👤', 'linear-gradient(#eceef2,#b4b9c4)'], ['messages', 'Messages', '💬', 'linear-gradient(#63f26f,#10ad30)'], ['calls', 'Calls', '📞', 'linear-gradient(#63f26f,#10ad30)'], ['market', 'Market', '💹', 'linear-gradient(#ffffff,#cfd6e6)'],
-      ['map', 'Map', '🗺️', 'linear-gradient(#ffffff,#bfe0ff)'], ['bank', 'Bank', '🏦', 'linear-gradient(#3fb872,#12683a)'], ['settings', 'Settings', '⚙️', 'linear-gradient(#aab0bb,#5a606c)'], ['profile', 'Player', '🧑', 'linear-gradient(#5fa8ff,#2a62d8)'],
+      ['map', 'Map', '🗺️', 'linear-gradient(#ffffff,#bfe0ff)'], ['bank', 'Bank', '🏦', 'linear-gradient(#3fb872,#12683a)'], ['rank', 'Rank', '🏆', 'linear-gradient(#ffcc4d,#d97a00)'], ['taxi', 'Taxi', '🚕', 'linear-gradient(#ffe45c,#e0a800)'], ['settings', 'Settings', '⚙️', 'linear-gradient(#aab0bb,#5a606c)'], ['profile', 'Player', '🧑', 'linear-gradient(#5fa8ff,#2a62d8)'],
       ['vehicle', 'Vehicle', '🚗', 'linear-gradient(#ff6e5e,#c41e1e)'], ['jobs', 'Jobs', '💼', 'linear-gradient(#46464e,#1a1a20)'], ['inventory', 'Inventory', '📦', 'linear-gradient(#b8844a,#6a431f)'], ['radio', 'Radio', '📻', 'linear-gradient(#ff5d5d,#b01a1a)']];
     const go = (id) => { if (id === 'inventory') { RPUI.hide(); this.openInventory(); return; } if (id === 'messages' || id === 'contacts') Phone.view = { k: 'list' }; this.phoneApp = id; RPUI.render(); };
     const mkApp = (a, lab) => { const bdg = a[0] === 'messages' && Phone.unread() ? '<u class="phBadge">' + Math.min(99, Phone.unread()) + '</u>' : '', d = hx('div', 'phIc', '<b style="background:' + a[3] + '">' + a[2] + bdg + '</b>' + (lab ? '<span>' + a[1] + '</span>' : '')); d.onclick = () => { Sound.click(); go(a[0]); }; return d; };
@@ -8840,11 +8960,86 @@ const RP = {
       for (const id of ['calls', 'map', 'messages', 'profile']) dk.appendChild(mkApp(APPS.find(a => a[0] === id), false));
       return;
     }
-    const titles = { contacts: 'Contacts', messages: 'Messages', calls: 'Calls', market: 'Market', map: 'Map', bank: 'Bank', settings: 'Settings', profile: 'Player', vehicle: 'Vehicle', jobs: 'Jobs', radio: 'Radio' };
+    const titles = { contacts: 'Contacts', messages: 'Messages', calls: 'Calls', market: 'Market', map: 'Map', bank: 'Bank', rank: 'Rank', taxi: 'Taxi', settings: 'Settings', profile: 'Player', vehicle: 'Vehicle', jobs: 'Jobs', radio: 'Radio' };
     scr.innerHTML = '<div class="phNav"><button class="phBack">‹ Home</button><b>' + (titles[app] || '') + '</b><i></i></div><div class="phBody" id="phBody"></div>';
     scr.querySelector('.phBack').onclick = () => { this.phoneApp = null; RPUI.render(); };
     this.phoneAppBody(app, scr.querySelector('#phBody'), Game.player);
   },
+  // ================================================================ bank app (deposit / withdraw / transfer / history)
+  bankApp(A) {
+    const items = this.value(), cars = this.cars.reduce((s, r) => s + (RPD.cars[r.t] ? RPD.cars[r.t].price * RPD.carResale : 0), 0), bank = Math.floor(Game.bank || 0), cash = Math.floor(Game.money), busy = !!Net.hold;
+    A.appendChild(hx('div', 'phBal', '<small>เงินฝากในบัญชีธนาคาร</small><b id="bkBal">' + fmtM(bank) + '</b>'));
+    A.appendChild(this.invRow({ ic: '💵', n: 'เงินสดในตัว' }, 'หายบางส่วนเมื่อตาย/ถูกจับ', fmtM(cash), null)); A.appendChild(this.invRow({ ic: '🏦', n: 'เงินฝาก' }, 'ปลอดภัยเมื่อตาย/ถูกจับ', fmtM(bank), null));
+    A.appendChild(this.invRow({ ic: '🎒', n: 'ของในกระเป๋า (ราคากลาง)' }, '', '~' + fmtM(items), null)); A.appendChild(this.invRow({ ic: '🚗', n: 'รถ (ราคารับซื้อคืน)' }, this.cars.length + ' คัน', '~' + fmtM(cars), null));
+    A.appendChild(this.invRow({ ic: '📊', n: 'ทรัพย์สินรวม' }, '', '~' + fmtM(cash + bank + items + cars), null));
+    // deposit / withdraw
+    const amt = hx('div', 'phBk', '<input id="bkAmt" type="number" min="1" step="1" inputmode="numeric" placeholder="จำนวนเงิน" autocomplete="off"><button class="rpBtn" data-k="dep">ฝาก</button><button class="rpBtn alt" data-k="wd">ถอน</button>');
+    const q = hx('div', 'phBkQ', '<button data-v="1000">$1,000</button><button data-v="10000">$10,000</button><button data-v="all-c">เงินสดทั้งหมด</button><button data-v="all-b">เงินฝากทั้งหมด</button>');
+    A.appendChild(hx('div', 'rpNote', '<b>ฝาก / ถอน</b>')); A.appendChild(amt); A.appendChild(q);
+    const inp = amt.querySelector('input'); inp.disabled = busy;
+    q.onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (!v) return; Sound.click(); inp.value = v === 'all-c' ? cash : v === 'all-b' ? bank : v; };
+    const need = () => { const n = Math.floor(+inp.value); if (!(n >= 1)) { Game.notify('ใส่จำนวนเงินก่อน', 'info'); return 0; } return n; };
+    amt.querySelector('[data-k=dep]').onclick = () => { const n = need(); if (!n || Net.hold) return; if (n > Math.floor(Game.money)) { Game.notify('เงินสดไม่พอ', 'info'); return; } if (Game.bank + n > 99999999) { Game.notify('บัญชีเต็ม', 'info'); return; } Game.money -= n; Game.bank = (Game.bank || 0) + n; Sound.pickup && Sound.pickup(); Game.notify('🏦 ฝาก ' + fmtM(n), 'cash'); try { Game.save(); } catch (e) { } RPUI.render(); };
+    amt.querySelector('[data-k=wd]').onclick = () => { const n = need(); if (!n || Net.hold) return; if (n > Math.floor(Game.bank || 0)) { Game.notify('เงินฝากไม่พอ', 'info'); return; } if (Game.money + n > 99999999) { Game.notify('กระเป๋าเงินเต็ม', 'info'); return; } Game.bank -= n; Game.money += n; Sound.pickup && Sound.pickup(); Game.notify('🏦 ถอน ' + fmtM(n), 'cash'); try { Game.save(); } catch (e) { } RPUI.render(); };
+    amt.querySelector('input').addEventListener('keydown', e => e.stopPropagation());
+    // transfer
+    if (!Net.online) { A.appendChild(hx('div', 'rpEmpty', 'ออฟไลน์ — โอนเงินให้ผู้เล่นอื่นได้เฉพาะตอนเล่นออนไลน์')); return; }
+    A.appendChild(hx('div', 'rpNote', '<b>โอนเงินให้ผู้เล่น</b> (จากเงินฝาก · ผู้รับเป็นออฟไลน์ก็ได้)'));
+    const tr = hx('div', 'phBk', '<input id="bkTo" maxlength="20" placeholder="ชื่อผู้รับ" autocomplete="off"><input id="bkN" type="number" min="1" step="1" inputmode="numeric" placeholder="จำนวน" autocomplete="off" style="max-width:96px"><button class="rpBtn">โอน</button>'), tb = tr.querySelector('button'), ti = tr.querySelectorAll('input'); tb.disabled = busy; ti.forEach(x => { x.disabled = busy; x.addEventListener('keydown', e => e.stopPropagation()); }); A.appendChild(tr);
+    const names = []; for (const f of (Phone.inbox ? Phone.inbox.fr : [])) names.push([f.n, '⭐']); for (const rp of Net.players.values()) if (rp.netName && !names.some(x => x[0] === rp.netName)) names.push([rp.netName, '🟢']);
+    if (names.length) { const ch = hx('div', 'phBkQ'); for (const [n, ic] of names.slice(0, 12)) { const b = hx('button', '', ic + ' ' + escH(n)); b.onclick = () => { Sound.click(); ti[0].value = n; ti[1].focus(); }; ch.appendChild(b); } A.appendChild(ch); }
+    tb.onclick = () => { const to = ti[0].value.trim(), n = Math.floor(+ti[1].value); if (!to) { Game.notify('ใส่ชื่อผู้รับ', 'info'); return; } if (!(n >= 1)) { Game.notify('ใส่จำนวนเงิน', 'info'); return; } if (n > Math.floor(Game.bank || 0)) { Game.notify('เงินฝากไม่พอ — ฝากเงินสดเข้าบัญชีก่อน', 'info'); return; } if (Net.payTo(to, n)) RPUI.render(); };
+    A.appendChild(hx('div', 'rpNote', '<span id="bkLim"></span>')); A.appendChild(hx('div', 'rpNote', '<b>ประวัติการโอน</b>')); A.appendChild(hx('div', 'phBkH', '')); this.bankFill();
+  },
+  // ================================================================ taxi app: call a taxi / work as a driver (pairing, meter and payment are done by the server)
+  taxiApp(A) {
+    if (!Net.online) { A.appendChild(hx('div', 'rpEmpty', 'แท็กซี่ใช้ได้เฉพาะตอนเล่นออนไลน์ (คนขับและผู้โดยสารเป็นผู้เล่นจริง)')); return; }
+    const T = Net.taxi, P = Game.player, st = T.st; this._txSig = this.taxiSig(); const btn = (t, cls, f) => { const b = hx('button', 'rpBtn' + (cls ? ' ' + cls : ''), t); b.onclick = () => { Sound.click(); f(); }; return b; };
+    A.appendChild(hx('div', 'phBal', '<small>ค่าโดยสาร</small><b style="font-size:26px">$60 + $1.5 / 10 ม.</b>'));
+    A.appendChild(hx('div', 'rpNote', 'เซิร์ฟเวอร์วัดระยะทางจริงจากรถของคนขับ · หักเงินสดก่อน ไม่พอหักจากธนาคาร · เงินเข้าบัญชีธนาคารของคนขับ'));
+    if (st === 'ride') { A.appendChild(hx('div', 'phBal', '<small>' + (T.duty ? 'กำลังส่งผู้โดยสาร' : 'กำลังเดินทาง') + '</small><b id="txMt"></b>')); this.taxiMeterFill(); }
+    if (T.duty) { // ------------------------------------------ driver
+      A.appendChild(hx('div', 'rpNote', '<b>โหมดคนขับ: เปิดอยู่</b> — ต้องขับรถอยู่จึงรับงานได้ · ผู้โดยสารจะนั่งได้แม้ตั้งค่า "ไม่รับผู้โดยสาร"'));
+      if (st === 'go' && T.job) { A.appendChild(this.invRow({ ic: '📍', n: 'ไปรับ ' + T.job.pn }, T.job.dx != null ? 'มีปลายทางแล้ว' : 'ยังไม่ระบุปลายทาง', '', null)); const r = hx('div', 'rpBtns'); r.appendChild(btn('นำทางไปรับ', 'alt', () => { RP.setWaypoint(T.job.x, T.job.z, 'รับผู้โดยสาร ' + T.job.pn); RPUI.hide(); })); r.appendChild(btn('ยกเลิกงาน', 'alt', () => Net.send({ t: 'tx', op: 'cancel' }))); A.appendChild(r); }
+      else if (st === 'idle') {
+        if (!T.reqs.length) A.appendChild(hx('div', 'rpEmpty', 'ยังไม่มีผู้โดยสารเรียก (รายการอัปเดตทุก 5 วินาที)'));
+        for (const r of T.reqs) { const row = this.invRow({ ic: '🧍', n: r.n }, (r.d < 1000 ? r.d + ' ม.' : (r.d / 1000).toFixed(1) + ' กม.') + ' จากคุณ' + (r.dx != null ? ' · ปลายทางอีก ' + Math.round(Math.hypot(r.dx - r.x, r.dz - r.z)) + ' ม.' : ' · ไม่ระบุปลายทาง'), '', null); const b = btn('รับงาน', '', () => { if (!P.car) { Game.notify('ต้องขับรถอยู่จึงรับงานได้', 'info'); return; } Net.send({ t: 'tx', op: 'accept', id: r.id }); }); row.appendChild(b); A.appendChild(row); }
+      }
+      if (st !== 'ride') A.appendChild(btn('ปิดโหมดคนขับ', 'alt', () => { Net.send({ t: 'tx', op: 'duty', on: false }); T.duty = false; RPUI.render(); }));
+    } else { // ------------------------------------------ passenger
+      if (st === 'idle') { A.appendChild(hx('div', 'rpNote', 'ปักหมุดปลายทางบนแผนที่ก่อน แล้วกดเรียก — คนขับจะเห็นตำแหน่งที่คุณยืนอยู่และปลายทางของคุณ')); A.appendChild(btn('🚕 เรียกแท็กซี่' + (Game.waypoint ? ' (ไปยังหมุดที่ปักไว้)' : ''), '', () => Net.taxiCall())); }
+      else if (st === 'wait') { A.appendChild(hx('div', 'rpEmpty', '⏳ กำลังรอคนขับรับงาน…')); A.appendChild(btn('ยกเลิก', 'alt', () => Net.send({ t: 'tx', op: 'cancel' }))); }
+      else if (st === 'go') { A.appendChild(this.invRow({ ic: '🚕', n: (T.job && T.job.drv) + ' กำลังมารับ' }, 'เมื่อรถมาถึงให้เดินไปใกล้ ๆ แล้วกด F เพื่อขึ้น', '', null)); A.appendChild(btn('ยกเลิก', 'alt', () => Net.send({ t: 'tx', op: 'cancel' }))); }
+      else if (st === 'ride') A.appendChild(hx('div', 'rpNote', 'เมื่อถึงที่หมายให้กด F เพื่อลงจากรถ แล้วระบบจะหักค่าโดยสารตามมิเตอร์'));
+      if (st === 'idle') { A.appendChild(hx('div', 'rpNote', '<b>อยากเป็นคนขับ?</b>')); A.appendChild(btn('เปิดโหมดคนขับแท็กซี่', 'alt', () => { Net.send({ t: 'tx', op: 'duty', on: true }); T.duty = true; RPUI.render(); })); }
+    }
+  },
+  taxiSig() { const T = Net.taxi; return JSON.stringify([T.st, !!T.duty, T.reqs, T.job]); },
+  taxiMeterFill() { const e = document.getElementById('txMt'), m = Net.taxi.meter; if (e && m) e.textContent = fmtM(m.fare) + ' · ' + m.d + ' ม.'; },
+  taxiRefresh() { if (!(RPUI.open && this.phoneApp === 'taxi')) return; if (this.taxiSig() !== this._txSig) RPUI.render(); else this.taxiMeterFill(); /* the list is only redrawn when it really changed, so a click on a button is never lost to a redraw */ },
+  // ================================================================ rank app: leaderboards + daily reward streak
+  rankApp(A) {
+    if (!Net.online) { A.appendChild(hx('div', 'rpEmpty', 'ตารางอันดับใช้ได้เฉพาะตอนเล่นออนไลน์')); return; }
+    this.rankTab = this.rankTab || 'w'; const tabs = hx('div', 'phTabs', ''); for (const [k, t] of [['w', '💰 รวยสุด'], ['k', '⚔️ นักล่า'], ['p', '⏱ ขยัน']]) { const b = hx('button', this.rankTab === k ? 'on' : '', t); b.onclick = () => { Sound.click(); this.rankTab = k; RPUI.render(); }; tabs.appendChild(b); }
+    A.appendChild(hx('div', 'phBkQ', '<span id="rkDl"></span>')); A.appendChild(tabs); A.appendChild(hx('div', 'phRk', '')); A.appendChild(hx('div', 'rpNote', '<span id="rkMe"></span>')); this.rankFill();
+  },
+  rankFill() {
+    const H = document.querySelector('.phRk'), L = Net.lbData; if (!H) return; const dl = document.getElementById('rkDl'), me = document.getElementById('rkMe');
+    if (!L) { H.innerHTML = '<div class="rpEmpty">กำลังโหลด…</div>'; return; }
+    if (dl) { const s = (L.dl && L.dl.s) || 0; dl.textContent = '🎁 รางวัลรายวัน: ' + (s ? 'ติดต่อกัน ' + s + ' วัน · ' : 'ยังไม่ได้รับวันนี้ · ') + 'ครั้งถัดไป ' + fmtM(L.dl ? L.dl.next : 500); }
+    const rows = L[this.rankTab] || [], fmt = r => this.rankTab === 'w' ? fmtM(r[1]) : this.rankTab === 'k' ? r[1] + ' ฆ่า / ' + r[2] + ' ตาย' : Math.floor(r[1] / 3600) + ' ชม. ' + Math.floor(r[1] % 3600 / 60) + ' นาที';
+    H.innerHTML = rows.length ? rows.map((r, i) => '<div class="rpTick"><span>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : '<b>' + (i + 1) + '</b>') + ' ' + escH(r[0]) + (r[r.length - 1] ? ' <small style="color:#6be08a">● ออนไลน์</small>' : '') + '</span><b>' + fmt(r) + '</b></div>').join('') : '<div class="rpEmpty">ยังไม่มีข้อมูล</div>';
+    if (me) { const rk = L.me && L.me[this.rankTab]; me.textContent = rk ? 'อันดับของคุณ: #' + rk + ' จาก ' + L.n + ' คน' : 'คุณยังไม่ติดอันดับ (' + L.n + ' บัญชีในเซิร์ฟเวอร์)'; }
+  },
+  rankRefresh() { if (!RPUI.open || this.phoneApp !== 'rank') return; this.rankFill(); },
+  bankFill() { // history + limit line are filled in place, so typing in the inputs is not disturbed when the server's answer arrives
+    const H = document.querySelector('.phBkH'), L = document.getElementById('bkLim'), I = Net.bankInfo; if (!H) return;
+    if (L) L.textContent = I ? 'โอนได้ครั้งละไม่เกิน ' + fmtM(I.max) + ' · วงเงินวันนี้เหลือ ' + fmtM(I.left) : '';
+    if (!I) { H.innerHTML = '<div class="rpEmpty">กำลังโหลด…</div>'; return; }
+    if (!I.tx.length) { H.innerHTML = '<div class="rpEmpty">ยังไม่มีรายการ</div>'; return; }
+    H.innerHTML = I.tx.slice().reverse().map(t => '<div class="rpTick"><span>' + (t.o ? '➡️ ส่งให้ ' : '⬅️ รับจาก ') + escH(t.n) + '<small> · ' + new Date(t.ts).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</small></span><b style="color:' + (t.o ? '#ff8a8a' : '#6be08a') + '">' + (t.o ? '−' : '+') + fmtM(t.a) + '</b></div>').join('');
+  },
+  bankRefresh(rerender) { if (!RPUI.open || this.phoneApp !== 'bank') return; const ti = document.getElementById('bkTo'), amt = document.getElementById('bkAmt'); if (rerender || (!Net.hold && ((ti && ti.disabled) || (amt && amt.disabled)))) { RPUI.render(); return; } const b = document.getElementById('bkBal'); if (b) b.textContent = fmtM(Game.bank || 0); this.bankFill(); },
   phoneAppBody(app, A, P) {
     if (app === 'messages' || app === 'contacts') { Phone.render(app, A, P); return; }
     if (app === 'map') {
@@ -8867,11 +9062,12 @@ const RP = {
     } else if (app === 'profile') {
       const L = this.level(), nx = this.lvlBase(L + 1), cu = this.lvlBase(L);
       A.appendChild(hx('div', 'rpStat', '<div class="rpNote"><b>' + escH(Net.online ? Net.name : 'ผู้เล่น') + '</b></div>' + this.bar('เลเวล ' + L + ' (' + Math.floor(this.xp) + '/' + nx + ' XP)', (this.xp - cu) / (nx - cu) * 100, '#c58cf0') + this.bar('🍗 ' + Math.round(this.f), this.f, '#e8a23a') + this.bar('💧 ' + Math.round(this.w), this.w, '#4aa8e8') + this.bar('🧼 ' + Math.round(this.c), this.c, '#9bd6c8') + '<div class="rpNote">' + this.cardName() + '<br>เก็บของ ' + this.stats.picked + ' · ขุดแร่ ' + this.stats.mined + ' · ตกปลา ' + this.stats.fished + ' · คราฟ ' + this.stats.crafted + ' · ขายของ ' + this.stats.sold + ' ชิ้น</div>'));
+    } else if (app === 'taxi') {
+      this.taxiApp(A);
+    } else if (app === 'rank') {
+      this.rankApp(A); Net.lbReq();
     } else if (app === 'bank') {
-      const items = this.value(), cars = this.cars.reduce((s, r) => s + (RPD.cars[r.t] ? RPD.cars[r.t].price * RPD.carResale : 0), 0);
-      A.appendChild(hx('div', 'phBal', '<small>ยอดเงินคงเหลือ</small><b>' + fmtM(Game.money) + '</b>'));
-      A.appendChild(this.invRow({ ic: '💵', n: 'เงินสด' }, '', fmtM(Game.money), null)); A.appendChild(this.invRow({ ic: '🎒', n: 'ของในกระเป๋า (ราคากลาง)' }, '', '~' + fmtM(items), null)); A.appendChild(this.invRow({ ic: '🚗', n: 'รถ (ราคารับซื้อคืน)' }, this.cars.length + ' คัน', '~' + fmtM(cars), null));
-      A.appendChild(this.invRow({ ic: '📊', n: 'ทรัพย์สินรวม' }, '', '~' + fmtM(Game.money + items + cars), null));
+      this.bankApp(A); Net.bankReq();
     } else if (app === 'jobs') {
       A.appendChild(hx('div', 'rpStat', '<div class="rpNote"><b>' + escH(this.cardName()) + '</b> · เลเวล ' + this.level() + '</div>'));
       for (const j of ['orange', 'grape', 'durian', 'fishing', 'mining']) {
@@ -8900,6 +9096,7 @@ const RP = {
       row('🖱 ความไวเมาส์', 0.3, 2.5, 0.05, Settings.sens, v => { Settings.sens = v; }, v => v.toFixed(2) + '×'); row('👁 มุมมอง (FOV)', -12, 24, 1, Settings.fov, v => { Settings.fov = v; }, v => (v > 0 ? '+' : '') + v + '°');
       const chk = (lab, get, fn) => { const d = hx('div', 'phSet', '<div class="phSetL"><span>' + lab + '</span><b></b></div>'), b = d.querySelector('b'), paint = () => { b.textContent = get() ? 'เปิด' : 'ปิด'; }; paint(); d.style.cursor = 'pointer'; d.onclick = () => { fn(!get()); paint(); try { Game.save(); } catch (e) { } }; A.appendChild(d); };
       chk('↕ กลับแกนมองขึ้น-ลง', () => Settings.invertY, v => { Settings.invertY = v; }); chk('📈 แสดงตัวเลข FPS', () => Settings.showFps, v => { Settings.showFps = v; });
+      { const d = hx('div', 'phSet', '<div class="phSetL"><span>🚗 ผู้โดยสารในรถของคุณ</span><b></b></div>'), b = d.querySelector('b'), nm = ['ทุกคน', 'เฉพาะเพื่อน', 'ไม่รับ'], paint = () => { b.textContent = nm[Net.paxMode | 0]; }; paint(); d.style.cursor = 'pointer'; d.onclick = () => { Net.setPax(((Net.paxMode | 0) + 1) % 3); paint(); }; A.appendChild(d); }
       const q = hx('div', 'phSet', '<div class="phSetL"><span>🎞 คุณภาพภาพ</span></div>'); q.appendChild(QualityUI.select('phSel')); A.appendChild(q);
     }
   },
@@ -9862,7 +10059,7 @@ const Voice = {
 //  HUD, radar, full map, menus, save
 // ============================================================================
 const $ = id => document.getElementById(id);
-const KEYS_HTML = [['W A S D', 'เดิน / ขับ'], ['Shift', 'วิ่งเร็ว'], ['Ctrl / C', 'ย่อตัว'], ['Space', 'กระโดด / เบรกมือ'], ['เมาส์', 'หมุนกล้อง'], ['คลิกซ้าย', 'ยิง / ต่อย'], ['คลิกขวา', 'เล็ง'], ['1-5 / ล้อเมาส์', 'เปลี่ยนอาวุธ'], ['R', 'รีโหลด / เปลี่ยนวิทยุ(ในรถ)'], ['F / E', 'ขึ้น-ลงรถ / ปล้นรถ'], ['V', 'เปลี่ยนมุมกล้องรถ'], ['H', 'บีบแตร'], ['L', 'ไฟหน้า'], ['M / Tab', 'แผนที่ + ปักหมุด'], ['ลูกศร ซ้าย/ขวา', 'หมุนกล้อง (สำรอง)'], ['I', 'กระเป๋า (กิน/ดื่ม/ทิ้ง)'], ['K', 'โทรศัพท์ (ต้องซื้อก่อน)'], ['N', 'รับของเด็กใหม่ (ที่กล่องกลางเมือง)'], ['B', 'เปิดเมนูร้าน/ตลาด/โรงรถ/คราฟ'], ['G (กดค้าง)', 'เก็บผลผลิต/ขุดแร่ · ตกปลา'], ['T / Enter', 'แชต (ออนไลน์)'], ['กดค้าง P', 'รายชื่อผู้เล่น (ออนไลน์)'], ['Esc', 'หยุดเกม']].map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
+const KEYS_HTML = [['W A S D', 'เดิน / ขับ'], ['Shift', 'วิ่งเร็ว'], ['Ctrl / C', 'ย่อตัว'], ['Space', 'กระโดด / เบรกมือ'], ['เมาส์', 'หมุนกล้อง'], ['คลิกซ้าย', 'ยิง / ต่อย'], ['คลิกขวา', 'เล็ง'], ['1-5 / ล้อเมาส์', 'เปลี่ยนอาวุธ'], ['R', 'รีโหลด / เปลี่ยนวิทยุ(ในรถ)'], ['F / E', 'ขึ้น-ลงรถ / ปล้นรถ'], ['V', 'เปลี่ยนมุมกล้องรถ'], ['H', 'บีบแตร'], ['L', 'ไฟหน้า'], [', . J', 'ไฟเลี้ยวซ้าย / ขวา / ไฟฉุกเฉิน (ในรถ)'], ['M / Tab', 'แผนที่ + ปักหมุด'], ['ลูกศร ซ้าย/ขวา', 'หมุนกล้อง (สำรอง)'], ['I', 'กระเป๋า (กิน/ดื่ม/ทิ้ง)'], ['K', 'โทรศัพท์ (ต้องซื้อก่อน)'], ['N', 'รับของเด็กใหม่ (ที่กล่องกลางเมือง)'], ['B', 'เปิดเมนูร้าน/ตลาด/โรงรถ/คราฟ'], ['G (กดค้าง)', 'เก็บผลผลิต/ขุดแร่ · ตกปลา'], ['T / Enter', 'แชต (ออนไลน์)'], ['กดค้าง P', 'รายชื่อผู้เล่น (ออนไลน์)'], ['Esc', 'หยุดเกม']].map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
 const MapImg = { c: null, cityC: null, R: 0, k: 1, S: 2048, Mc: 0, kc: 1, built: false };
 function buildMapImage() {
   const S = MapImg.S, R = WORLD, k = S / (2 * R), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); MapImg.R = R; MapImg.k = k; MapImg.c = c;
@@ -10035,9 +10232,9 @@ const QualityUI = {
 };
 Gov.onChange = () => QualityUI.refresh();
 // ---------------------------------------------------------------- save / load
-Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save() })); } catch (e) { } };
+Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, bank: Game.bank | 0, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save() })); } catch (e) { } };
 Game.load = function () { try { const s = JSON.parse(localStorage.getItem('vcd_save_v2') || 'null'); return s; } catch (e) { return null; } };
-function applySave(s) { RP.load(s && s.rp); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons) for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
+function applySave(s) { RP.load(s && s.rp); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons) for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
 function onLockChange(locked) { if (!locked && Game.state === 'play' && !MapUI.open && !ShopUI.open && !RPUI.open && !Net.chatOpen && !Game.over) { Game.paused = true; $('pause').classList.remove('hidden'); } }
 
 // ---- 09_main.js

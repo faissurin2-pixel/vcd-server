@@ -39,7 +39,7 @@ function filterBad(s) { if (!cfg.badWords.length) return s; let o = s; for (cons
 const RPD = JSON.parse(fs.readFileSync(path.join(__dirname, 'rp_data.json'), 'utf8')); // economy tables (shared with the client build)
 const NEWBIE_POS = [-33.5, -39.5]; // plaza spawn (block 5,5) — new accounts appear next to the gift box
 const emptyRP = () => ({ v: 1, inv: {}, cars: [], xp: 0, card: 0, st: 0, n: [100, 100, 100], seq: 1, s: { picked: 0, mined: 0, fished: 0, crafted: 0, sold: 0 } });
-const DEFAULT_PROFILE = () => ({ money: 0, weapons: { pistol: [12, 72] }, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, pos: NEWBIE_POS.slice(), rp: emptyRP() });
+const DEFAULT_PROFILE = () => ({ money: 0, weapons: { pistol: [12, 72] }, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, bank: 0, pos: NEWBIE_POS.slice(), rp: emptyRP() });
 const Store = {
   file: path.join(cfg.dataDir, 'accounts.json'), db: { users: {} }, dirty: false,
   load() { try { this.db = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (!this.db.users) this.db.users = {}; } catch (e) { if (fs.existsSync(this.file)) { fs.copyFileSync(this.file, this.file + '.corrupt-' + Date.now()); log('! accounts.json unreadable, backup kept'); } } },
@@ -129,17 +129,18 @@ function sanitizeProfile(u, p) {
   const old = u.profile, out = Object.assign({}, old); if (!p || typeof p !== 'object') return old;
   const now = Date.now(), b = u.bank || (u.bank = { t: now, tokens: 40000 }); b.tokens = Math.min(RP_BANK, b.tokens + (now - b.t) / 1000 * RP_RATE); b.t = now;
   const oldRP = old.rp || emptyRP(); let newRP = cleanRP(p.rp, oldRP); let m = typeof p.money === 'number' && isFinite(p.money) ? clamp(Math.floor(p.money), 0, 99999999) : old.money;
-  if (!newRP) { u.sus = (u.sus || 0) + 1; log('! bag overweight for', u.name); newRP = oldRP; m = old.money; }
+  const oldBk = old.bank | 0; let bk = typeof p.bank === 'number' && isFinite(p.bank) ? clamp(Math.floor(p.bank), 0, 99999999) : oldBk; // bank balance: counted in net worth, so a deposit / withdraw changes nothing and an invented balance needs allowance like any other income
+  if (!newRP) { u.sus = (u.sus || 0) + 1; log('! bag overweight for', u.name); newRP = oldRP; m = old.money; bk = oldBk; }
   else {
     const grant = (!oldRP.st && newRP.st) ? RPD.starter.money + RPD.cars[RPD.starter.car].price * RPD.carResale : 0;
-    let rise = rpWorth(newRP, m) - rpWorth(oldRP, old.money) - grant;
+    let rise = rpWorth(newRP, m + bk) - rpWorth(oldRP, old.money + oldBk) - grant;
     if (u.credit > 0 && now - (u.creditT || 0) > CREDIT_TTL) u.credit = 0; // an unclaimed admin grant does not stay valid forever
     if (rise > 0 && u.credit > 0) { const use = Math.min(u.credit, rise); u.credit -= use; rise -= use; } // admin grants are spent first, so they never eat the normal earning allowance
-    if (rise > 0) { if (rise > b.tokens + 1) { u.sus = (u.sus || 0) + 1; log('! net-worth clamp for', u.name, '+' + Math.round(rise), '(allowed ' + Math.floor(b.tokens) + ')'); newRP = oldRP; m = old.money; } else b.tokens -= rise; } else if (rise < 0 && u.giftDebt > 0) { const rf = Math.min(u.giftDebt, -rise); u.giftDebt -= rf; b.tokens += rf; } // gifts: the giver's allowance was debited when the gift was sent; it comes back as the bag really gets lighter
+    if (rise > 0) { if (rise > b.tokens + 1) { u.sus = (u.sus || 0) + 1; log('! net-worth clamp for', u.name, '+' + Math.round(rise), '(allowed ' + Math.floor(b.tokens) + ')'); newRP = oldRP; m = old.money; bk = oldBk; } else b.tokens -= rise; } else if (rise < 0 && u.giftDebt > 0) { const rf = Math.min(u.giftDebt, -rise); u.giftDebt -= rf; b.tokens += rf; } // gifts: the giver's allowance was debited when the gift was sent; it comes back as the bag really gets lighter
     // XP can only rise at a human pace (a rare jewel craft is ~60 XP) — otherwise the work card tiers could be faked
     const dx = newRP.xp - oldRP.xp; if (dx > 0) { const bx = u.xpBank || (u.xpBank = { t: now, v: 1500 }); bx.v = Math.min(4000, bx.v + (now - bx.t) / 1000 * 25); bx.t = now; if (dx > bx.v + 1) { newRP = Object.assign({}, newRP, { xp: oldRP.xp, card: Math.min(newRP.card, oldRP.card) }); u.sus = (u.sus || 0) + 1; log('! xp clamp for', u.name); } else bx.v -= dx; }
   }
-  out.money = m; out.rp = newRP;
+  out.money = m; out.bank = bk; out.rp = newRP;
   if (p.weapons && typeof p.weapons === 'object') { const w = {}; for (const k of Object.keys(p.weapons)) { if (!WEAPONS[k] || k === 'fists' || k === 'car' || k === 'expl') continue; const a = p.weapons[k]; if (!Array.isArray(a)) continue; w[k] = [clamp(Math.floor(num(a[0])), 0, 99), clamp(Math.floor(num(a[1])), 0, 500)]; } out.weapons = w; }
   if (typeof p.cur === 'string' && (p.cur === 'fists' || out.weapons[p.cur])) out.cur = p.cur;
   out.armor = clamp(Math.round(num(p.armor, old.armor)), 0, 100);
@@ -272,7 +273,7 @@ function addClient(ws, u, key, ip, adm) {
   if (adm) c.admin = true;
   clients.set(c.id, c); online.set(key, c);
   send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget } });
-  send(c, inboxOf(u));
+  send(c, inboxOf(u)); if (pendTotal(u) > 0) send(c, { t: 'pend', a: pendTotal(u) });
   if (adm) { send(c, { t: 'adm', on: 1 }); log('* admin login for', c.name); }
   rosterDirty = true; bcast({ t: 'join', p: pub(c) }, c); sys('➜ ' + c.name + ' เข้าร่วมเกม'); log('+ join', c.name, '(' + clients.size + ')');
   ws.on('message', (d, bin) => { if (bin) return onAudio(c, d); onMessage(c, d); });
@@ -280,8 +281,178 @@ function addClient(ws, u, key, ip, adm) {
   c.lastPong = Date.now(); ws.on('pong', () => { c.lastPong = Date.now(); }); // a browser tab that is busy (shader compile, loading) can stall for seconds, so be tolerant
 }
 function removeClient(c) {
-  if (!clients.has(c.id)) return; if (c.call) callHang(c); clients.delete(c.id); if (online.get(c.key) === c) online.delete(c.key); c.u.profile.playSec += Math.round((Date.now() - c.joined) / 1000); Store.mark(); Store.flush();
+  if (!clients.has(c.id)) return; if (c.call) callHang(c); taxiReqs.delete(c.id); for (const p of paxOf(c)) rideEnd(p, 'ผู้ขับออกจากเกม'); rideEnd(c); clients.delete(c.id); if (online.get(c.key) === c) online.delete(c.key); c.u.profile.playSec += Math.round((Date.now() - c.joined) / 1000); Store.mark(); Store.flush();
   bcast({ t: 'leave', id: c.id }); sys('✕ ' + c.name + ' ออกจากเกม'); log('- leave', c.name, '(' + clients.size + ')');
+}
+// ================================================================
+//  PASSENGERS — a player can ride in the car another player is driving. The server decides who may board and where they sit,
+//  keeps the riders in the snapshot (flag 128 = hidden inside a car) and ends the ride when the driver leaves, dies or drives off without them.
+//  c.pax = driver's setting: 0 everyone, 1 friends only, 2 nobody.  c.ride = { o: driver client, car: driver's car id, seat 1..3 }
+// ================================================================
+const PAX = { MAX: 3, BOARD: 8, RANGE: 60 }; // RANGE is generous on purpose: the rider is streamed from an interpolated copy of the car, so at 200 km/h it lags a few car lengths behind the driver
+function paxOf(o) { const l = []; for (const c of clients.values()) if (c.ride && c.ride.o === o) l.push(c); return l; }
+function paxSend(o) { if (o && clients.has(o.id)) send(o, { t: 'pax', l: paxOf(o).map(p => ({ id: p.id, n: p.name, s: p.ride.seat })) }); }
+function rideEnd(c, why) { const r = c.ride; if (!r) return; taxiOnRideEnd(c); c.ride = null; if (c.st) c.st.f = (c.st.f | 0) & ~128; if (why && clients.has(c.id)) send(c, { t: 'rx', m: why }); paxSend(r.o); }
+function rideStart(c, m) {
+  const now = Date.now(); if (now - (c.lastRq || 0) < 700) return; c.lastRq = now; const fail = why => send(c, { t: 'rq', ok: 0, m: why });
+  if (c.ride) return fail('คุณอยู่บนรถคันหนึ่งอยู่แล้ว'); if (!c.alive || !c.st || c.st.c) return fail('ขึ้นรถไม่ได้ตอนนี้');
+  let o = null; for (const q of clients.values()) if (q.id === (m.o | 0)) o = q; if (!o || o === c) return fail('ไม่พบผู้ขับ');
+  if (!o.alive || !o.st || !o.st.c || o.ride) return fail('เจ้าของรถไม่ได้ขับอยู่');
+  const mode = o.taxi ? 0 : o.pax | 0; if (mode === 2) return fail('เจ้าของรถไม่รับผู้โดยสาร'); if (mode === 1 && !ph(o.u).fr.includes(c.key)) return fail('รถคันนี้รับเฉพาะเพื่อนของผู้ขับ');
+  const dx = c.st.p[0] - o.st.p[0], dz = c.st.p[2] - o.st.p[2]; if (dx * dx + dz * dz > PAX.BOARD * PAX.BOARD) return fail('อยู่ไกลจากรถเกินไป');
+  const used = new Set(paxOf(o).map(p => p.ride.seat)); let seat = 1; while (seat <= PAX.MAX && used.has(seat)) seat++; if (seat > PAX.MAX) return fail('ที่นั่งเต็มแล้ว');
+  c.ride = { o, car: o.car, seat }; c.st.f = (c.st.f | 0) | 128; send(c, { t: 'rq', ok: 1, o: o.id, n: o.name, seat, car: o.car }); paxSend(o); taxiOnBoard(c, o); log('* ride', c.name, '->', o.name, 'seat', seat);
+}
+function rideCheck() {
+  for (const c of clients.values()) { const r = c.ride; if (!r) continue; const o = r.o;
+    if (!clients.has(o.id)) { rideEnd(c, 'ผู้ขับออกจากเกม'); continue; } if (!c.alive) { rideEnd(c, null); continue; }
+    if (!o.alive || !o.st || !o.st.c || o.car !== r.car) { rideEnd(c, 'ผู้ขับลงจากรถแล้ว'); continue; }
+    if (c.st) { const dx = c.st.p[0] - o.st.p[0], dz = c.st.p[2] - o.st.p[2]; if (dx * dx + dz * dz > PAX.RANGE * PAX.RANGE) rideEnd(c, 'หลุดจากรถ'); } }
+}
+// ================================================================
+//  TAXI — a player can go "on duty", other players call a taxi (pickup = where they stand, destination = their waypoint), a driver accepts,
+//  the passenger boards through the normal passenger system, the SERVER measures the distance the driver covers while the passenger is aboard,
+//  and when the passenger gets out the fare (base + per metre) is taken from the passenger's cash first, then bank, and credited to the driver's
+//  bank account through the transfer pipeline. A passenger who cannot cover it pays what they have. Nothing is created: the driver gets exactly what was taken.
+// ================================================================
+const TX = { BASE: 60, PER_M: 0.15, MAX: 5000, MIN_DIST: 30, REQ_TTL: +process.env.TX_REQ_TTL || 90000, PICK_TTL: +process.env.TX_PICK_TTL || 300000, RANGE: 3000, PAY_WAIT: +process.env.TX_PAY_WAIT || 8000 };
+const taxiReqs = new Map(); // passenger id -> { c, x, z, dx, dz, t }
+const trips = new Map();    // passenger id -> { pax, drv, pk, dk, st: 'pickup' | 'ride' | 'pay', t0, dist, lx, lz, fare, payBy }
+const fareOf = d => clamp(Math.round((TX.BASE + d * TX.PER_M) / 5) * 5, TX.BASE, TX.MAX);
+const txs = (c, o) => { if (c && clients.has(c.id)) send(c, Object.assign({ t: 'txs' }, o)); };
+function taxiList(d) { const me = d.st ? d.st.p : null, l = []; if (!me) return l; for (const r of taxiReqs.values()) { if (!clients.has(r.c.id) || r.c === d) continue; const dist = Math.hypot(r.x - me[0], r.z - me[2]); if (dist <= TX.RANGE) l.push({ id: r.c.id, n: r.c.name, x: Math.round(r.x), z: Math.round(r.z), dx: r.dx == null ? null : Math.round(r.dx), dz: r.dz == null ? null : Math.round(r.dz), d: Math.round(dist) }); } return l.sort((a, b) => a.d - b.d).slice(0, 8); }
+function taxiPush() { for (const d of clients.values()) if (d.taxi && !d.trip) send(d, { t: 'txr', l: taxiList(d) }); }
+function taxiCancel(tr, who, why) { // pickup phase over
+  trips.delete(tr.pax.id); tr.drv.trip = null; tr.pax.trip = null; const wm = why || 'ยกเลิกการเรียกแท็กซี่';
+  if (who !== tr.pax) txs(tr.pax, { st: 'cancel', m: wm }); if (who !== tr.drv) txs(tr.drv, { st: 'cancel', m: wm }); taxiPush();
+}
+function taxiCall(c, m) {
+  const now = Date.now(); if (now - (c.lastTx || 0) < 1000) return; c.lastTx = now;
+  if (c.taxi) return txs(c, { st: 'err', m: 'ปิดโหมดคนขับแท็กซี่ก่อนจึงจะเรียกแท็กซี่ได้' }); if (!c.alive || !c.st) return txs(c, { st: 'err', m: 'เรียกแท็กซี่ไม่ได้ตอนนี้' });
+  if (c.ride || c.st.c) return txs(c, { st: 'err', m: 'คุณอยู่บนรถอยู่แล้ว' }); if (trips.has(c.id) || taxiReqs.has(c.id)) return txs(c, { st: 'err', m: 'คุณมีการเรียกแท็กซี่อยู่แล้ว' });
+  const hasD = finite([m.dx, m.dz], 2) && Math.abs(m.dx) < 3000 && Math.abs(m.dz) < 3000; taxiReqs.set(c.id, { c, x: c.st.p[0], z: c.st.p[2], dx: hasD ? m.dx : null, dz: hasD ? m.dz : null, t: now });
+  const n = [...clients.values()].filter(d => d.taxi && !d.trip).length; txs(c, { st: 'wait', n }); taxiPush(); log('~ taxi call', c.name, '(' + n + ' drivers on duty)');
+}
+function taxiAccept(d, m) {
+  const now = Date.now(); if (now - (d.lastTx || 0) < 600) return; d.lastTx = now; if (!d.taxi || d.trip) return; const fail = w => txs(d, { st: 'err', m: w });
+  if (!d.alive || !d.st || !d.st.c || d.ride) return fail('ต้องขับรถอยู่จึงจะรับงานได้');
+  const r = taxiReqs.get(m.id | 0); if (!r || !clients.has(r.c.id)) { taxiPush(); return fail('งานนี้ถูกยกเลิกหรือมีคนรับไปแล้ว'); }
+  taxiReqs.delete(r.c.id); const tr = { pax: r.c, drv: d, pk: r.c.key, dk: d.key, st: 'pickup', t0: now, dist: 0, lx: 0, lz: 0, dest: r.dx == null ? null : [r.dx, r.dz] }; trips.set(r.c.id, tr); r.c.trip = tr; d.trip = tr;
+  txs(r.c, { st: 'go', drv: d.name, id: d.id }); txs(d, { st: 'go', pid: r.c.id, pn: r.c.name, x: Math.round(r.x), z: Math.round(r.z), dx: r.dx == null ? null : Math.round(r.dx), dz: r.dz == null ? null : Math.round(r.dz) }); taxiPush(); log('~ taxi accept', d.name, '<-', r.c.name);
+}
+function taxiOnBoard(pax, drv) { const tr = trips.get(pax.id); if (!tr || tr.drv !== drv || tr.st !== 'pickup') return; tr.st = 'ride'; tr.dist = 0; tr.t0 = Date.now(); tr.lx = drv.st.p[0]; tr.lz = drv.st.p[2]; txs(pax, { st: 'ride', dest: tr.dest }); txs(drv, { st: 'ride', dest: tr.dest }); }
+function taxiOnRideEnd(pax) { const tr = trips.get(pax.id); if (tr && tr.st === 'ride') taxiFinish(tr); }
+function taxiFinish(tr) {
+  if (tr.dist < TX.MIN_DIST) { taxiCancel(tr, null, 'ขึ้นแล้วลงทันที — ไม่คิดค่าโดยสาร'); return; }
+  tr.st = 'pay'; tr.fare = fareOf(tr.dist); tr.payBy = Date.now() + TX.PAY_WAIT; const pc = tr.pax;
+  if (clients.has(pc.id) && pc.ws.readyState === 1) send(pc, { t: 'txf', n: tr.fare, drv: tr.drv.name, d: Math.round(tr.dist) }); else taxiCharge(tr, null);
+}
+function taxiCharge(tr, p) {
+  if (tr.st !== 'pay') return; tr.st = 'done'; trips.delete(tr.pax.id); tr.pax.trip = null; tr.drv.trip = null;
+  const pu = Store.db.users[tr.pk], du = Store.db.users[tr.dk]; if (!pu || !du) return; if (p && typeof p === 'object') sanitizeProfile(pu, p);
+  const pr = pu.profile, cash = Math.min(tr.fare, Math.max(0, pr.money | 0)), bank = Math.min(tr.fare - cash, Math.max(0, pr.bank | 0)), paid = cash + bank; pr.money = (pr.money | 0) - cash; pr.bank = (pr.bank | 0) - bank; const now = Date.now();
+  if (paid > 0) { txAdd(pu, { o: 1, k: tr.dk, n: '🚕 ' + du.name, a: paid, ts: now }); ph(du); if (!Array.isArray(du.pend)) du.pend = []; const rec = { f: '🚕 ' + pu.name, k: tr.pk, a: paid, ts: now }; if (du.pend.length >= PAY.PEND) du.pend[du.pend.length - 1].a += paid; else du.pend.push(rec); }
+  Store.mark(); if (clients.has(tr.pax.id)) send(tr.pax, { t: 'txpaid', n: paid, cash, bank, fare: tr.fare, drv: du.name }); txs(tr.pax, { st: 'done', n: paid, fare: tr.fare });
+  const dc = online.get(tr.dk); if (dc) { txs(dc, { st: 'done', n: paid, fare: tr.fare, short: tr.fare - paid, pn: pu.name }); send(dc, { t: 'pend', a: pendTotal(du) }); } taxiPush();
+  log('~ taxi fare', pu.name, '->', du.name, '$' + paid + (paid < tr.fare ? ' (of ' + tr.fare + ')' : ''), Math.round(tr.dist) + ' m');
+}
+function taxiTick() { // 1 Hz: distance meter, time-outs
+  const now = Date.now();
+  for (const [id, r] of taxiReqs) if (!clients.has(id)) taxiReqs.delete(id); else if (now - r.t > TX.REQ_TTL) { taxiReqs.delete(id); txs(r.c, { st: 'cancel', m: 'ไม่มีคนขับรับงาน — ลองเรียกใหม่อีกครั้ง' }); taxiPush(); }
+  for (const tr of [...trips.values()]) {
+    if (tr.st === 'pickup') { if (!clients.has(tr.pax.id) || !clients.has(tr.drv.id) || !tr.drv.taxi) taxiCancel(tr, null, !clients.has(tr.pax.id) ? 'ผู้โดยสารออกจากเกม' : 'คนขับยกเลิกงาน'); else if (now - tr.t0 > TX.PICK_TTL) taxiCancel(tr, null, 'หมดเวลารับผู้โดยสาร'); }
+    else if (tr.st === 'ride') { const o = tr.drv; if (o.st) { const d = Math.hypot(o.st.p[0] - tr.lx, o.st.p[2] - tr.lz); if (d < 150) tr.dist += d; tr.lx = o.st.p[0]; tr.lz = o.st.p[2]; } const m = { st: 'meter', d: Math.round(tr.dist), fare: fareOf(tr.dist) }; txs(tr.pax, m); txs(tr.drv, m); }
+    else if (tr.st === 'pay' && now > tr.payBy) taxiCharge(tr, null);
+  }
+  for (const d of clients.values()) if (d.taxi && !d.trip && now % 5000 < 1000) send(d, { t: 'txr', l: taxiList(d) });
+}
+function taxiMsg(c, m) {
+  switch (m.op) {
+    case 'duty': { const on = !!m.on; if (on === !!c.taxi) return; if (on && (c.trip || taxiReqs.has(c.id))) return; c.taxi = on; if (on) { send(c, { t: 'txr', l: taxiList(c) }); sys('🚕 คุณเข้าสู่โหมดคนขับแท็กซี่ — ผู้โดยสารจะเรียกคุณได้', c); } else { if (c.trip && c.trip.st === 'pickup') taxiCancel(c.trip, c, 'คนขับยกเลิกงาน'); sys('🚕 ออกจากโหมดคนขับแท็กซี่', c); } break; }
+    case 'call': taxiCall(c, m); break;
+    case 'accept': taxiAccept(c, m); break;
+    case 'cancel': { const r = taxiReqs.get(c.id); if (r) { taxiReqs.delete(c.id); txs(c, { st: 'cancel', m: 'ยกเลิกแล้ว' }); taxiPush(); } else if (c.trip && c.trip.st === 'pickup') taxiCancel(c.trip, c, c.trip.pax === c ? 'ผู้โดยสารยกเลิก' : 'คนขับยกเลิกงาน'); break; }
+    case 'pay': { const tr = c.trip; if (tr && tr.st === 'pay' && tr.pax === c) taxiCharge(tr, m.p); break; }
+  }
+}
+// ================================================================
+//  BANK — phone transfers between accounts. The sender's balance is debited HERE (server side, from the saved profile) and the money waits
+//  in the receiver's u.pend list until the receiver's client claims it (works while the receiver is offline too). The claim adds it to the
+//  stored profile on the server, so a late periodic save cannot undo it. u.tx = last transfers, u.paid = { t: window start, n: sent in 24 h }.
+// ================================================================
+const PAY = { MAX: 100000, DAY: +process.env.PAY_DAY || 1000000, GAP: process.env.PAY_GAP != null ? +process.env.PAY_GAP || 0 : 1500, HIST: 20, PEND: +process.env.PAY_PEND || 30, MINPLAY: process.env.PAY_MIN_PLAY != null ? Math.max(0, +process.env.PAY_MIN_PLAY || 0) : 300 };
+function payErr(c, text) { send(c, { t: 'payerr', m: text }); }
+function txAdd(u, rec) { const L = Array.isArray(u.tx) ? u.tx : (u.tx = []); L.push(rec); if (L.length > PAY.HIST) L.splice(0, L.length - PAY.HIST); }
+function pendTotal(u) { let a = 0; if (Array.isArray(u.pend)) for (const r of u.pend) a += r.a | 0; return a; }
+function paidToday(u) { return u.paid && Date.now() - u.paid.t < 864e5 ? u.paid.n : 0; }
+function bankInfo(c) { const u = c.u; send(c, { t: 'bank', tx: Array.isArray(u.tx) ? u.tx : [], left: Math.max(0, PAY.DAY - paidToday(u)), max: PAY.MAX, bal: u.profile.bank | 0 }); }
+function payStart(c, m) {
+  const now = Date.now(); if (now - (c.lastPay || 0) < PAY.GAP) return payErr(c, 'โอนถี่เกินไป รอสักครู่'); c.lastPay = now;
+  const n = Math.floor(num(m.n)); if (!(n >= 1 && n <= PAY.MAX)) return payErr(c, 'โอนได้ครั้งละ $1 – $' + PAY.MAX.toLocaleString('en-US'));
+  const tk = keyArg(m.to), tu = Store.db.users[tk]; if (!tu) return payErr(c, 'ไม่พบผู้รับชื่อนี้'); if (tk === c.key) return payErr(c, 'โอนให้ตัวเองไม่ได้');
+  if (c.u.profile.playSec + (now - c.joined) / 1000 < PAY.MINPLAY) return payErr(c, 'บัญชีใหม่ต้องเล่นอย่างน้อย ' + Math.ceil(PAY.MINPLAY / 60) + ' นาทีก่อนจึงจะโอนเงินได้');
+  ph(tu); if (tu.bl.includes(c.key)) return payErr(c, 'โอนให้ผู้เล่นนี้ไม่ได้');
+  if (Array.isArray(tu.pend) && tu.pend.length >= PAY.PEND) return payErr(c, 'ผู้รับมีเงินโอนค้างรับเต็มแล้ว ลองใหม่ภายหลัง');
+  if (m.p && typeof m.p === 'object') sanitizeProfile(c.u, m.p); // the client sends its current profile first, so the balance checked below is up to date
+  const pr = c.u.profile; if ((pr.bank | 0) < n) return payErr(c, 'เงินในบัญชีธนาคารไม่พอ — ฝากเงินสดเข้าธนาคารก่อน');
+  const used = paidToday(c.u); if (used + n > PAY.DAY) return payErr(c, 'เกินวงเงินโอนต่อวัน (เหลือ $' + Math.max(0, PAY.DAY - used).toLocaleString('en-US') + ')');
+  pr.bank = (pr.bank | 0) - n; if (c.u.paid && now - c.u.paid.t < 864e5) c.u.paid.n += n; else c.u.paid = { t: now, n };
+  txAdd(c.u, { o: 1, k: tk, n: tu.name, a: n, ts: now });
+  if (!Array.isArray(tu.pend)) tu.pend = []; tu.pend.push({ f: c.name, k: c.key, a: n, ts: now }); Store.mark();
+  send(c, { t: 'payok', n, to: tu.name, bal: pr.bank, left: Math.max(0, PAY.DAY - paidToday(c.u)) });
+  const tc = online.get(tk); if (tc) send(tc, { t: 'pend', a: pendTotal(tu) }); log('~ pay', c.name, '->', tu.name, '$' + n);
+}
+function payClaim(c, m) {
+  const u = c.u, L = Array.isArray(u.pend) ? u.pend : []; if (m && m.p && typeof m.p === 'object') sanitizeProfile(u, m.p);
+  let sum = 0; const got = [], rest = [], pr = u.profile;
+  for (const r of L) { if ((pr.bank | 0) + sum + r.a > 99999999) { rest.push(r); continue; } sum += r.a; got.push([r.f, r.a]); txAdd(u, { o: 0, k: r.k, n: r.f, a: r.a, ts: r.ts }); }
+  if (sum > 0) { pr.bank = (pr.bank | 0) + sum; u.pend = rest; Store.mark(); }
+  send(c, { t: 'claimed', a: sum, l: got, bal: pr.bank | 0 }); if (sum > 0) log('~ claim', c.name, '$' + sum);
+}
+// ================================================================
+//  MOVEMENT CHECK — the client reports its own position, so a modified client could speed-hack or teleport. Every state report is compared with
+//  an allowance of distance (refilled per second, with a small burst so lag spikes pass). A report that moves further than the allowance is
+//  DROPPED (everybody else keeps seeing the last accepted position) and counted; a jump is only accepted a few times a minute (respawn after
+//  arrest teleports to the station), and a respawn after death is always free. An honest client that gets flagged is snapped back by 'rb'.
+// ================================================================
+const MV = { FOOT: +process.env.MV_FOOT || 30, CAR: +process.env.MV_CAR || 130, BURST: 3, JUMP_FOOT: 120, JUMP_CAR: 450, JUMPS: 3, WIN: 60000, NOTE: 30000 };
+function moveOk(c, p, veh, respawn, now) {
+  const g = c.mv; if (!g) { c.mv = { x: p[0], y: p[1], z: p[2], px: p[0], pz: p[2], t: now, bud: 0, jumps: [], rb: 0, note: 0, bad: 0 }; return true; }
+  const step = Math.hypot(p[0] - g.px, p[2] - g.pz); g.px = p[0]; g.pz = p[2]; // distance since the previous REPORT (accepted or not): a teleport is one big step, a speed hack is many small ones
+  const vm = veh ? MV.CAR : MV.FOOT, dt = clamp((now - g.t) / 1000, 0, 10); g.t = now; g.bud = Math.min(vm * MV.BURST, g.bud + vm * dt);
+  const d = Math.hypot(p[0] - g.x, p[2] - g.z);
+  if (d <= g.bud + 0.5) { g.bud = Math.max(0, g.bud - d); g.x = p[0]; g.y = p[1]; g.z = p[2]; return true; }
+  if (respawn) { g.bud = 0; g.x = p[0]; g.y = p[1]; g.z = p[2]; return true; } // coming back to life: hospital / station
+  if (step > (veh ? MV.JUMP_CAR : MV.JUMP_FOOT)) { // a teleport: allowed a few times per minute (arrest -> police station), never in a stream
+    g.jumps = g.jumps.filter(t => now - t < MV.WIN); if (g.jumps.length < MV.JUMPS) { g.jumps.push(now); g.bud = 0; g.x = p[0]; g.y = p[1]; g.z = p[2]; return true; }
+  }
+  g.bad++; c.u.sus = (c.u.sus || 0) + (g.bad % 10 === 1 ? 1 : 0);
+  if (now - g.rb > 1500) { g.rb = now; send(c, { t: 'rb', x: g.x, y: g.y, z: g.z }); }
+  if (now - g.note > MV.NOTE) { g.note = now; log('! movement', c.name, Math.round(d) + ' m in ' + dt.toFixed(2) + ' s', veh ? '(vehicle)' : '(on foot)', 'x' + g.bad); for (const o of clients.values()) if (isAdminC(o)) sys('⚠ ' + c.name + ' ขยับผิดปกติ (' + Math.round(d) + ' ม. ใน ' + dt.toFixed(1) + ' วิ' + (veh ? ' · รถ' : ' · เดิน') + ') — เซิร์ฟเวอร์ไม่รับตำแหน่งนี้', o); }
+  return false;
+}
+// ================================================================
+//  DAILY REWARD (Thai calendar day, streak of up to 7 days) and LEADERBOARDS (net worth / PvP kills / play time, cached 20 s)
+// ================================================================
+const DAILY = [500, 750, 1000, 1250, 1500, 1750, 3000], dayKey = t => Math.floor((t + 7 * 36e5) / 864e5);
+function dailyClaim(c) {
+  const u = c.u, now = Date.now(), day = dayKey(now), dl = u.dl || { d: 0, s: 0 }; if (now - (c.lastDl || 0) < 1500) return; c.lastDl = now;
+  if (dl.d === day) return send(c, { t: 'daily', ok: 0, s: dl.s, next: DAILY[dl.s % 7] });
+  const s = dl.d === day - 1 ? dl.s + 1 : 1, g = { k: 'money', n: DAILY[(s - 1) % 7] }, why = deliver(c, g, 'รางวัลล็อกอินรายวัน (วันที่ ' + s + ')', null);
+  if (why) return send(c, { t: 'daily', ok: 0, s: dl.s, next: g.n, why });
+  u.dl = { d: day, s }; Store.mark(); send(c, { t: 'daily', ok: 1, n: g.n, s, next: DAILY[s % 7] }); log('* daily', c.name, '$' + g.n, 'streak', s);
+}
+let lbCache = null;
+function leaders() {
+  const now = Date.now(); if (lbCache && now - lbCache.t < 20000) return lbCache;
+  const rows = []; for (const k in Store.db.users) { const u = Store.db.users[k], pr = u.profile; if (!pr || k === 'admin' || cfg.admins.some(a => a.toLowerCase() === k)) continue; const oc = online.get(k);
+    rows.push({ k, n: u.name, w: Math.round(rpWorth(pr.rp || emptyRP(), (pr.money | 0) + (pr.bank | 0))), kl: pr.pvpKills | 0, d: pr.pvpDeaths | 0, p: Math.floor((pr.playSec | 0) + (oc ? (now - oc.joined) / 1000 : 0)), on: oc ? 1 : 0 }); }
+  const by = (f) => rows.filter(r => f(r) > 0).sort((a, b) => f(b) - f(a) || a.n.localeCompare(b.n));
+  lbCache = { t: now, n: rows.length, w: by(r => r.w), k: by(r => r.kl), p: by(r => r.p) }; return lbCache;
+}
+function lbSend(c) {
+  if (Date.now() - (c.lastLb || 0) < 1500) return; c.lastLb = Date.now(); const L = leaders(), rk = a => { const i = a.findIndex(r => r.k === c.key); return i < 0 ? 0 : i + 1; };
+  send(c, { t: 'lb', n: L.n, w: L.w.slice(0, 10).map(r => [r.n, r.w, r.on]), k: L.k.slice(0, 10).map(r => [r.n, r.kl, r.d, r.on]), p: L.p.slice(0, 10).map(r => [r.n, r.p, r.on]), me: { w: rk(L.w), k: rk(L.k), p: rk(L.p) }, dl: { s: (c.u.dl && c.u.dl.d === dayKey(Date.now())) ? c.u.dl.s : 0, next: (c.u.dl && c.u.dl.d === dayKey(Date.now()) ? DAILY[c.u.dl.s % 7] : DAILY[(c.u.dl && c.u.dl.d === dayKey(Date.now()) - 1 ? c.u.dl.s : 0) % 7]) } });
 }
 function finite(a, n) { if (!Array.isArray(a) || a.length < n || a.length > 24) return false; for (let i = 0; i < n; i++) if (typeof a[i] !== 'number' || !isFinite(a[i])) return false; return true; }
 
@@ -375,7 +546,9 @@ function onMessage(c, raw) {
     case 's': { // player (+ optional vehicle) state
       if (!finite(m.p, 9)) return; const p = m.p; if (Math.abs(p[0]) > 3000 || Math.abs(p[2]) > 3000) return;
       const st = { p: p.slice(0, 9).map(v => Math.round(v * 100) / 100), w: typeof m.w === 'string' && WEAPONS[m.w] ? m.w : 'fists' }; st.f = p[9] | 0;
+      if (!moveOk(c, st.p, !!c.ride || (Array.isArray(m.c) && m.c.length >= 14), !c.alive && !(st.f & 4), now)) return; // implausible jump / speed: keep the last accepted state
       if (Array.isArray(m.c) && m.c.length >= 14 && typeof m.c[0] === 'string' && m.c[0].length < 24 && finite(m.c.slice(1), 13)) { const k = m.c.slice(); k[0] = cleanText(k[0], 20); st.c = k; c.car = k[2]; } else c.car = null;
+      if (c.ride) { if (st.c) rideEnd(c, null); else st.f |= 128; } else st.f &= ~128; // 128 is set by the server only: it marks a rider hidden inside someone else's car
       const wasAlive = c.alive; c.alive = !(st.f & 4); if (!wasAlive && c.alive) c.protUntil = now + cfg.spawnProtectSec * 1000;
       c.st = st; c.dirty = true; break;
     }
@@ -425,6 +598,15 @@ function onMessage(c, raw) {
     case 'cmute': { const call = c.call; if (call && call.st === 'on') send(call.a === c ? call.b : call.a, { t: 'cmute', on: m.on ? 1 : 0 }); break; }
     case 'agrant': { if (!isAdminC(c) || now - (c.lastGr || 0) < 400) return; c.lastGr = now; adminGrant(c, m); break; } // structured admin grant from the panel (no chat rate limit, still admin-only)
     case 'pg': { if (m.n === c.pgN && c.pgT) { c.ping = Math.round(now - c.pgT); c.pgT = 0; } break; }
+    case 'rq': rideStart(c, m); break;
+    case 'rx': rideEnd(c, null); break;
+    case 'pxm': c.pax = clamp(m.v | 0, 0, 2); break;
+    case 'pay': payStart(c, m); break;
+    case 'claim': payClaim(c, m); break;
+    case 'bank': bankInfo(c); break;
+    case 'daily': dailyClaim(c); break;
+    case 'tx': taxiMsg(c, m); break;
+    case 'lb': lbSend(c); break;
     case 'bye': { c.ws.close(); break; }
   }
 }
@@ -532,14 +714,14 @@ function command(c, text) {
 // ---------------------------------------------------------------- tick: snapshots, ping, world clock, weather
 let tickN = 0, secN = 0, rosterDirty = false;
 setInterval(() => {
-  tickN++; const arr = []; for (const c of clients.values()) if (c.st && c.dirty) { const s = c.st, o = [c.id].concat(s.p); o.push(s.f, s.w); if (s.c) o.push(s.c); arr.push(o); c.dirty = false; c.snapped = true; }
+  tickN++; rideCheck(); const arr = []; for (const c of clients.values()) if (c.st && c.dirty) { const s = c.st, o = [c.id].concat(s.p); o.push(s.f, s.w); if (s.c) o.push(s.c); arr.push(o); c.dirty = false; c.snapped = true; }
   if (arr.length) { const msg = JSON.stringify({ t: 'snap', p: arr }); for (const c of clients.values()) { if (arr.length === 1 && arr[0][0] === c.id) continue; send(c, msg); } } // the receiver ignores its own entry
 }, Math.round(1000 / cfg.tickHz));
 setInterval(() => { // 1 Hz: ping probes, idle kick, weather
   const now = Date.now();
   for (const c of clients.values()) { if (now - c.lastSeen > 45000) { send(c, { t: 'err', code: 'idle', m: 'หมดเวลาการเชื่อมต่อ' }); c.ws.close(); continue; } if (now - c.lastPong > 30000) { c.ws.terminate(); continue; } try { c.ws.ping(); } catch (e) { } c.pgN = (c.pgN + 1) & 0xffff; c.pgT = now; send(c, { t: 'pg', n: c.pgN }); }
   if (now > world.nextWeather) { world.rainTarget = world.rainTarget > 0.1 ? 0 : (Math.random() < 0.45 ? +(0.5 + Math.random() * 0.5).toFixed(2) : 0); world.nextWeather = now + 110000 + Math.random() * 150000; bcast(worldMsg()); }
-  secN++; if (secN % 10 === 0) bcast(worldMsg()); if (secN % 3 === 0 || rosterDirty) { rosterDirty = false; bcast({ t: 'roster', p: [...clients.values()].map(pub) }); }
+  taxiTick(); secN++; if (secN % 10 === 0) bcast(worldMsg()); if (secN % 3 === 0 || rosterDirty) { rosterDirty = false; bcast({ t: 'roster', p: [...clients.values()].map(pub) }); }
 }, 1000).unref();
 
 // ---------------------------------------------------------------- console (admin) + shutdown
