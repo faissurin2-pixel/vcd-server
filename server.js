@@ -418,6 +418,9 @@ function payClaim(c, m) {
 const MV = { FOOT: +process.env.MV_FOOT || 30, CAR: +process.env.MV_CAR || 130, BURST: 3, JUMP_FOOT: 120, JUMP_CAR: 450, JUMPS: 3, WIN: 60000, NOTE: 30000 };
 function moveOk(c, p, veh, respawn, now) {
   const g = c.mv; if (!g) { c.mv = { x: p[0], y: p[1], z: p[2], px: p[0], pz: p[2], t: now, bud: 0, jumps: [], rb: 0, note: 0, bad: 0 }; return true; }
+  const tp = c.tpTo; if (tp) { // an admin teleport was ordered: the first report that lands near the destination becomes the new baseline (nothing else is waved through)
+    if (now > tp.until) c.tpTo = null; else if (Math.hypot(p[0] - tp.x, p[2] - tp.z) < TP.NEAR) { c.tpTo = null; g.x = g.px = p[0]; g.y = p[1]; g.z = g.pz = p[2]; g.t = now; g.bud = 0; return true; }
+  }
   const step = Math.hypot(p[0] - g.px, p[2] - g.pz); g.px = p[0]; g.pz = p[2]; // distance since the previous REPORT (accepted or not): a teleport is one big step, a speed hack is many small ones
   const vm = veh ? MV.CAR : MV.FOOT, dt = clamp((now - g.t) / 1000, 0, 10); g.t = now; g.bud = Math.min(vm * MV.BURST, g.bud + vm * dt);
   const d = Math.hypot(p[0] - g.x, p[2] - g.z);
@@ -430,6 +433,28 @@ function moveOk(c, p, veh, respawn, now) {
   if (now - g.rb > 1500) { g.rb = now; send(c, { t: 'rb', x: g.x, y: g.y, z: g.z }); }
   if (now - g.note > MV.NOTE) { g.note = now; log('! movement', c.name, Math.round(d) + ' m in ' + dt.toFixed(2) + ' s', veh ? '(vehicle)' : '(on foot)', 'x' + g.bad); for (const o of clients.values()) if (isAdminC(o)) sys('⚠ ' + c.name + ' ขยับผิดปกติ (' + Math.round(d) + ' ม. ใน ' + dt.toFixed(1) + ' วิ' + (veh ? ' · รถ' : ' · เดิน') + ') — เซิร์ฟเวอร์ไม่รับตำแหน่งนี้', o); }
   return false;
+}
+// ================================================================
+//  ADMIN TELEPORT — /tp x z · /tp name (go to a player) · /bring name (pull a player to you). The server decides who may move and where; the target
+//  client moves itself when it gets {t:'tp'}, and the movement check is told to accept the first report near the destination (c.tpTo).
+// ================================================================
+const TP = { NEAR: 45, WAIT: 8000, LIM: 2950 };
+function tpGo(t, x, y, z, from, by) { // move client t to (x, z); y optional (standing on something); from = other player's name, by = 1 when an admin pulled this player
+  if (t.ride) rideEnd(t, 'แอดมินวาร์ปคุณ'); // a passenger is taken out of the car first (the client leaves the seat on 'rx', then moves on 'tp')
+  t.tpTo = { x, z, until: Date.now() + TP.WAIT };
+  const m = { t: 'tp', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; if (isFinite(y)) m.y = Math.round(y * 10) / 10; if (from) m.n = from; if (by) m.by = 1; send(t, m);
+}
+function tpCmd(c, bring, arg) {
+  if (!c.alive || !c.st || !c.st.p) return sys('วาร์ปไม่ได้ตอนนี้ (ตายอยู่ หรือยังไม่เข้าเกม)', c);
+  const usage = bring ? 'ใช้: /bring ชื่อผู้เล่น (ดึงผู้เล่นมาหาคุณ)' : 'ใช้: /tp x z (พิกัด) หรือ /tp ชื่อผู้เล่น — หรือใช้แท็บ 🌀 วาร์ป ในแผงแอดมิน';
+  if (!arg) return sys(usage, c);
+  const xy = !bring && /^(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)$/.exec(arg);
+  if (xy) { const x = +xy[1], z = +xy[2]; if (!(Math.abs(x) <= TP.LIM && Math.abs(z) <= TP.LIM)) return sys('พิกัดอยู่นอกแมพ (ต้องอยู่ในช่วง ±' + TP.LIM + ')', c); log('* tp', c.name, '->', Math.round(x) + ',' + Math.round(z)); tpGo(c, x, null, z); return sys('🌀 วาร์ปไปที่ ' + Math.round(x) + ', ' + Math.round(z), c); }
+  const t = byName(arg); if (!t) return sys('ไม่พบผู้เล่นชื่อนั้น — ' + usage, c); if (t === c) return sys('นั่นคือตัวคุณเอง', c);
+  if (!t.alive || !t.st || !t.st.p) return sys(t.name + ' ยังไม่พร้อม (ตายอยู่ หรือยังไม่เข้าเกม)', c);
+  const mover = bring ? t : c, anchor = bring ? c : t, p = anchor.st.p, off = mover.st && mover.st.c ? 7 : 3; // a car needs more room than a person
+  tpGo(mover, p[0] + off, p[1], p[2], anchor.name, bring ? 1 : 0); log('* ' + (bring ? 'bring' : 'tp'), bring ? t.name + ' -> ' + c.name : c.name + ' -> ' + t.name);
+  return sys(bring ? '🌀 ดึง ' + t.name + ' มาหาคุณแล้ว' : '🌀 วาร์ปไปหา ' + t.name + ' แล้ว', c);
 }
 // ================================================================
 //  DAILY REWARD (Thai calendar day, streak of up to 7 days) and LEADERBOARDS (net worth / PvP kills / play time, cached 20 s)
@@ -683,7 +708,7 @@ function command(c, text) {
       if (!crypto.timingSafeEqual(h(arg), h(cfg.adminCode))) { fail(k, 5, 300000); log('! wrong admin code from', c.name, c.ip); return sys('รหัสแอดมินไม่ถูกต้อง', c); }
       c.admin = true; send(c, { t: 'adm', on: 1 }); log('* admin mode ON for', c.name); return sys('✔ เปิดโหมดแอดมินแล้ว (ใช้ได้จนกว่าจะออกจากเกม) — พิมพ์ /help ดูคำสั่ง', c);
     }
-    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
+    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /tp x z · /tp ชื่อ (วาร์ปไปหาผู้เล่น) · /bring ชื่อ (ดึงผู้เล่นมาหาตัว) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
   }
   if (!isAdmin) return sys('ไม่รู้จักคำสั่ง (พิมพ์ /help)', c);
   switch (cmd.toLowerCase()) {
@@ -704,6 +729,8 @@ function command(c, text) {
     case 'giveweapon': { const [to, w] = arg.split(/\s+/); return adminGrant(c, { k: 'weapon', to, w }); }
     case 'gacha': { const [kind, to, box] = arg.split(/\s+/); if (kind !== 'money' && kind !== 'car') return sys('ใช้: /gacha money|car ชื่อ|all [bronze|silver|gold]', c); return adminGrant(c, { k: kind === 'car' ? 'gcar' : 'gmoney', to, box }); }
     case 'spawn': { const key = String(arg.split(/\s+/)[0] || '').toLowerCase(); if (!/^[a-z0-9_]{2,24}$/.test(key)) return sys('ใช้: /spawn รุ่นรถ เช่น /spawn ratel หรือ /spawn sedan (ดูรายชื่อในแผงแอดมิน แท็บ 🚗 เสกรถ)', c); log('* spawn', key, 'by', c.name); return send(c, { t: 'spawn', k: key }); }
+    case 'tp': case 'warp': return tpCmd(c, false, arg);
+    case 'bring': case 'tphere': return tpCmd(c, true, arg);
     case 'say': return sys('📢 ' + arg);
     case 'time': { const h = parseFloat(arg); if (isFinite(h)) { setHour(((h % 24) + 24) % 24); bcast(worldMsg()); } return; }
     case 'rain': { const r = clamp(parseFloat(arg) || 0, 0, 1); world.rainTarget = r; world.nextWeather = Date.now() + 240000; bcast(worldMsg()); return; }
