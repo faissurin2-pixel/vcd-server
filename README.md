@@ -4,6 +4,7 @@ Node.js server (ws) that serves the game page (`public/index.html`), accounts, c
 * Deploy on Render: `render.yaml` (free plan, accounts restored from a signed copy kept in each player's browser) or `render.paid.yaml` (Starter + persistent disk).
 * Local run: `npm install && node server.js` then open http://localhost:8080
 * Env: `PORT`, `DATA_DIR`, `TRUST_PROXY`, `VAULT_SECRET`, `SERVER_NAME`, `MAX_PLAYERS`, `ALLOW_REGISTER`, `ADMINS`.
+* Economy: 14 occupations — orange / grape / durian / coconut / rice / egg / honey gathering and fishing (tier-1 work card), mining, logging (axe), stone quarry, plus craft jobs (chef, carpenter, blacksmith) at the craft hall (tier-2 card). Every site is a real place on the map; prices, recipes and drop tables live in `rp_data.json` (the server reads it at start and checks every bag against it).
 * Admin: set `ADMIN_CODE` (>= 8 chars) in the service's Environment tab, then type `/admin <code>` in the in-game chat. Never commit the code to the repo.
 * The account named `admin` (env `ADMIN_LOGIN_NAMES`, default `admin`) that logs in with a password equal to `ADMIN_CODE` is admin straight away; other names with the same password are not. The name `admin` is reserved: it can only be registered with that password.
 * Admin spawn: the 🚗 tab (or `/spawn <model>`, e.g. `/spawn ratel`) spawns any vehicle in the game next to the admin, including the military ones (Willys, GAZ Tiger, APC, Ratel, HEMTT); the server checks admin rights, max 12 spawned cars alive.
