@@ -6151,6 +6151,8 @@ const CarTypes = {
   van: { name: 'Van', L: 5.2, W: 2.0, mass: 2400, wb: 3.2, fa: 0.46, track: 1.7, R: 0.36, ww: 0.24, power: 100e3, tmax: 330, redline: 5600, idle: 800, gears: [4.2, 2.4, 1.55, 1.08, 0.8], final: 4.1, mu: 0.98, cgH: 0.85, cd: 0.42, area: 3.6, drive: 'rwd', steer: 0.55, brake: 0.95, pitchMul: 1.8,
     top: [[-2.6, 1.9], [-2.52, 2.32], [1.15, 2.32], [1.2, 1.18], [2.0, 1.1], [2.6, .85]], cab: { zA: 1.6, zB: 1.2, zC: 1.2, zD: 1.2, yb: 1.18, yr: 2.3, hwb: .88, hwr: .88 }, noseY: .85, tailY: 1.9, colors: [0xe8e8ea, 0x2d5fa8, 0xa02424, 0x3c8a4a] },
 };
+// ---- handling tuning (easier, forgiving driving; all in one place)
+const WETK = 0.12, TCAP = 0.8, TCUT = 0.55, REARK = 1.08, ABSK = 0.84, ABSK2 = 0.92;
 for (const k in CarTypes) { const t = CarTypes[k]; if (t.base) { const b = CarTypes[t.base]; for (const q in b) if (!(q in t)) t[q] = b[q]; } const L = t.wb; t.b = t.fa * t.wb; t.a = t.wb - t.b; t.Iz = t.mass * (t.L * t.L + t.W * t.W) / 12 * 0.82; t.key = k; }
 const CAR_KEYS = ['sedan', 'sedan', 'sedan', 'suv', 'sports', 'muscle', 'van', 'taxi', 'sedan', 'suv'];
 
@@ -6357,7 +6359,10 @@ class Car {
     // direction logic: this.reverseReq set by controller (negative throttle => reverse)
     let dir = 1; if (this.reverse) dir = -1;
     // --- steering
-    const maxSt = T.steer * lerp(1, 0.16, smooth(3, 48, absU)); let targ = this.steerIn * maxSt;
+    const muE = T.mu * (this.surfaceMu || 1) * (1 - WETK * (Atmos.wet || 0)), slipS = Math.atan2(v, Math.max(absU, 3)) * Math.sign(u || 1); // slipS > 0: the tail is out and counter-steer is positive
+    const gripSt = Math.max(Math.atan(muE * G * T.wb / (absU * absU + 1)) + 0.17, 0.12), spdSt = T.steer * lerp(1, 0.16, smooth(3, 48, absU)); // lock beyond gripSt only makes the front tyres plough
+    const maxPos = Math.min(spdSt, gripSt + Math.min(0.45, Math.max(0, slipS) * 0.9)), maxNeg = Math.min(spdSt, gripSt + Math.min(0.45, Math.max(0, -slipS) * 0.9)); // sliding earns extra lock, only in the counter-steer direction
+    let targ = this.steerIn * (this.steerIn >= 0 ? maxPos : maxNeg), maxSt = Math.max(maxPos, maxNeg);
     if (absU > 6 && !this.hand) { const slip = Math.atan2(v, Math.max(absU, 3)) * Math.sign(u || 1); targ += clamp(slip * 0.75, -0.42, 0.42) * (this.assist === undefined ? 1.0 : this.assist); }
     targ = clamp(targ, -T.steer, T.steer); this.delta += clamp(targ - this.delta, -dt * 3.8, dt * 3.8);
     // --- weight transfer
@@ -6366,7 +6371,7 @@ class Car {
     if (this.air) { Fzf = Fzr = 0; }
     // lateral transfer reduces total grip slightly
     const lt = clamp(Math.abs(this.ayPrev) * h / (T.track * G), 0, 0.6), gripLoss = 1 - 0.18 * lt * lt * 4;
-    const mu = T.mu * (this.surfaceMu || 1) * gripLoss * (1 - 0.22 * (Atmos.wet || 0)) * (1 - 0.15 * (1 - this.health / 100));
+    const mu = T.mu * (this.surfaceMu || 1) * gripLoss * (1 - WETK * (Atmos.wet || 0)) * (1 - 0.15 * (1 - this.health / 100));
     // --- drivetrain
     let drive = 0;
     const wheelRPMmul = 60 / (TAU * T.R), gearRatio = this.gear < 0 ? 3.3 : T.gears[this.gear];
@@ -6393,7 +6398,10 @@ class Car {
     // --- axle loads
     const Dr = mu * Fzr, Df = mu * Fzf;
     let share = T.drive === 'rwd' ? [0, 1] : T.drive === 'fwd' ? [1, 0] : [0.4, 0.6];
-    let Fx_f = drive * share[0] + brakeDir * brakeForce * 0.62, Fx_r = drive * share[1] + brakeDir * brakeForce * 0.38;
+    const capK = this.tc === undefined ? lerp(1.0, TCAP, smooth(0.5, 7, absU)) * (1 - TCUT * clamp(Math.abs(this.ayPrev) / (muE * G), 0, 1)) : this.tc; // brief chirp off the line, then the tyres keep some grip for steering
+    const drF = clamp(drive * share[0], -Df * capK, Df * capK), drR = clamp(drive * share[1], -Dr * capK, Dr * capK);
+    const brR = Math.min(brakeForce * 0.38, Dr * ABSK), brF = Math.min(brakeForce - brR, Df * ABSK2);
+    let Fx_f = drF + brakeDir * brF, Fx_r = drR + brakeDir * brR;
     if (Math.abs(u) < 0.3 && brk > 0 && thr === 0) { Fx_f = Fx_r = 0; }
     // drag
     const Fdrag = 0.5 * 1.2 * T.cd * T.area * u * absU + 0.015 * m * G * Math.sign(u) * Math.min(1, absU / 1.5) + (this.surfaceDrag || 0) * u * m * 0.5;
@@ -6404,7 +6412,7 @@ class Car {
     const vf = v + a * r, vr = v - b * r;
     const vwx = u * cd0 + vf * sd0, vwy = vf * cd0 - u * sd0; let alphaF = Math.atan2(vwy, Math.max(Math.abs(vwx), 2.0)); let alphaR = Math.atan2(vr, cu);
     const lat = (alpha, D, fx) => { const lim = Math.sqrt(Math.max(0.0, 1 - (fx / (D + 1e-6)) ** 2)); return -D * lim * Math.sin(1.55 * Math.atan(10.5 * alpha - 0.5 * (10.5 * alpha - Math.atan(10.5 * alpha)))); };
-    Fy_f = lat(alphaF, Df, Fx_f); Fy_r = lat(alphaR, Dr, Fx_r);
+    Fy_f = lat(alphaF, Df, Fx_f); Fy_r = lat(alphaR, Dr * REARK, Fx_r);
     this.slipF = Math.abs(alphaF); this.slipR = Math.abs(alphaR);
     if (this.hand) { // locked rear wheels: sliding friction opposing rear velocity
       const sp = Math.hypot(u, vr), k = Math.min(1, sp / 1.2), muk = 0.62 * (mu / T.mu) * (this.surfaceMu || 1);
