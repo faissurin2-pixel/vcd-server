@@ -7602,7 +7602,7 @@ Hooks.explosion = function (x, z, radius, dmg, car) {
 function carHitActors(dt) {
   for (const c of Cars) {
     if (c.wreck || c.speed < 2.2 || !c.root.visible) continue; const circles = c.worldCircles();
-    for (const a of Actors) { if (!a.alive || a.car || (c.net && a.isPlayer)) continue; if (Math.abs(a.x - c.x) > 5 || Math.abs(a.z - c.z) > 5) continue; if (Math.abs(a.y - c.y) > 1.2 && !c.air) continue; for (const k of circles) { const d = Math.hypot(a.x - k[0], a.z - k[1]); if (d < k[2] + 0.4) { const sp = c.speed, nx = (a.x - k[0]) / (d || 1), nz = (a.z - k[1]) / (d || 1); const dmg = sp * (a.isPlayer ? 3.2 : 7); const byPlayer = c.mode === 'player'; a.hurt(dmg, byPlayer ? Game.player : null, false, c.vx / (sp || 1), c.vz / (sp || 1)); if (a.alive || true) { a.human.launch(c.vx * 0.8 + nx * 2, 3 + sp * 0.2, c.vz * 0.8 + nz * 2); a.human.rag = true; } if (a.alive) { a.alive = true; if (a.hp <= 0) a.die(byPlayer ? Game.player : null, nx, nz, false, [c.vx * 0.8, 3 + sp * 0.2, c.vz * 0.8]); } Sound.thump(a.x, a.z); c.u *= 0.985; c.vx *= 0.985; c.vz *= 0.985; if (byPlayer) { Wanted.add(a.kind === 'cop' ? 35 : 10, a.x, a.z, 'HIT & RUN'); } else if (c.mode !== 'wreck') { } break; } } }
+    for (const a of Actors) { if (!a.alive || a.car || a.riding || (a.isPlayer && a.ride) || (c.net && a.isPlayer)) continue; /* riders sit inside a car: a passenger is never 'run over' (no HIT & RUN for the driver, no car damage for the friend) */ if (Math.abs(a.x - c.x) > 5 || Math.abs(a.z - c.z) > 5) continue; if (Math.abs(a.y - c.y) > 1.2 && !c.air) continue; for (const k of circles) { const d = Math.hypot(a.x - k[0], a.z - k[1]); if (d < k[2] + 0.4) { const sp = c.speed, nx = (a.x - k[0]) / (d || 1), nz = (a.z - k[1]) / (d || 1); const dmg = sp * (a.isPlayer ? 3.2 : 7); const byPlayer = c.mode === 'player'; a.hurt(dmg, byPlayer ? Game.player : null, false, c.vx / (sp || 1), c.vz / (sp || 1)); if (a.alive || true) { a.human.launch(c.vx * 0.8 + nx * 2, 3 + sp * 0.2, c.vz * 0.8 + nz * 2); a.human.rag = true; } if (a.alive) { a.alive = true; if (a.hp <= 0) a.die(byPlayer ? Game.player : null, nx, nz, false, [c.vx * 0.8, 3 + sp * 0.2, c.vz * 0.8]); } Sound.thump(a.x, a.z); c.u *= 0.985; c.vx *= 0.985; c.vz *= 0.985; if (byPlayer) { Wanted.add(a.kind === 'cop' ? 35 : 10, a.x, a.z, 'HIT & RUN'); } else if (c.mode !== 'wreck') { } break; } } }
   }
 }
 // ---------------------------------------------------------------- Wanted level / police response
@@ -8254,12 +8254,12 @@ class RemotePlayer extends Actor {
   }
   die() { }
   update(dt) {
-    const H = this.human, e = this.sample(performance.now() / 1000 - NET_DELAY); if (!e) { H.hidden = true; return; }
+    const H = this.human, e = this.sample(performance.now() / 1000 - NET_DELAY); this.riding = false; if (!e) { H.hidden = true; return; }
     const dead = !!(e.f & 4);
     if (dead && this.alive) { this.alive = false; this.state = 'dead'; this.allow(() => { H.kill(Math.random() < 0.5 ? 1 : -1); H.launch(rand(-1, 1), 2.5, rand(-1, 1)); }); H.aimTarget = 0; if (this.rcar) Net.releaseCar(this); }
     else if (!dead && !this.alive) { this.alive = true; this.state = 'idle'; this.allow(() => { H.dead = false; H.rag = false; H.deadT = 0; H.landed = false; }); H.pivot.rotation.set(0, 0, 0); H.pivot.position.set(0, 0, 0); H.hitT = 0; H.reloadT = -1; }
     if (!this.alive) { H.hidden = false; return; } // corpse: the ragdoll runs inside Human.update
-    if ((e.f & 128) && !e.c) { if (this.rcar) Net.releaseCar(this); this.car = null; H.hidden = true; this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h; return; } // rider inside somebody's car
+    if ((e.f & 128) && !e.c) { this.riding = true; if (this.rcar) Net.releaseCar(this); this.car = null; H.hidden = true; this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h; return; } // rider inside somebody's car
     if (e.c) { const car = Net.syncCar(this, e); this.car = car; if (car) { H.hidden = true; this.x = car.x; this.y = car.y; this.z = car.z; this.h = car.h; return; } }
     else if (this.rcar) Net.releaseCar(this);
     this.car = null; H.hidden = false; H.driving = false; H.sitTarget = 0;

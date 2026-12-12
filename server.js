@@ -589,7 +589,7 @@ function onMessage(c, raw) {
     }
     case 'hit': { // shooter-reported damage on another player, plausibility-checked then forwarded to the victim
       const v = clients.get(m.v | 0); if (!v || v === c || !c.alive || !v.alive || !c.st || !v.st) return; const wk = WEAPONS[m.w] ? m.w : null; if (!wk) return; const W = WEAPONS[wk];
-      const d = clamp(num(m.d), 0, W.max); if (d <= 0) return; const dx = c.st.p[0] - v.st.p[0], dz = c.st.p[2] - v.st.p[2]; if (Math.hypot(dx, dz) > W.range + 25) return;
+      if (wk === 'car' && (v.ride || c.ride)) return; /* a passenger sitting in a car can neither be run over nor run anybody over */ const d = clamp(num(m.d), 0, W.max); if (d <= 0) return; const dx = c.st.p[0] - v.st.p[0], dz = c.st.p[2] - v.st.p[2]; if (Math.hypot(dx, dz) > W.range + 25) return;
       c.hitBank = Math.min(40, c.hitBank + (now - c.hitT) / 1000 * 30); c.hitT = now; if (--c.hitBank < 0) return; if (now < v.protUntil) return;
       v.lastHurtBy = { id: c.id, w: wk, t: now }; send(v, { t: 'hurt', from: c.id, d, h: m.h ? 1 : 0, w: wk }); break;
     }
