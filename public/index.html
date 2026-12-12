@@ -7432,8 +7432,7 @@ class Actor {
     if (this.car) this.ejectFromCar(true);
     Sound.tone(500 + rand(0, 300), 120, 0.4, 0.28, 'sawtooth', this.x, this.z);
     if (src === Game.player) { Game.kills++; if (this.kind === 'civ') Wanted.add(22, this.x, this.z, 'MURDER'); else if (this.kind === 'cop') Wanted.add(70, this.x, this.z, 'COP KILLED'); }
-    if (Math.random() < (this.kind === 'civ' ? 0.55 : 0.8)) Pickups.drop(this.x + rand(-0.3, 0.3), this.z + rand(-0.3, 0.3), this.kind === 'gang' ? (Math.random() < 0.35 ? 'weapon' : 'cash') : 'cash');
-    if (this.kind === 'cop' && src === Game.player) Pickups.drop(this.x, this.z, 'weapon', 'pistol'); if (this.onDeath) this.onDeath(this, src);
+    /* dead people no longer drop cash or weapons */ if (this.onDeath) this.onDeath(this, src);
   }
   ejectFromCar(dead) { const c = this.car; if (!c) return; this.car = null; c.driverActor = null; const side = rightVec(Math.round(c.h / (PI / 2)) & 3); const ox = Math.cos(c.h) * 2.2, oz = -Math.sin(c.h) * 2.2; this.place(c.x + ox, c.z + oz, c.h); this.human.hidden = false; this.human.sitTarget = 0; this.human.sit = 0; }
   // ---------------------------------------------------------------- AI
@@ -7663,7 +7662,7 @@ const Pickups = {
     else if (type === 'package') { const b = new THREE.Mesh(this.geoBox, this.mats.pkg); b.scale.set(0.4, 0.4, 0.4); b.rotation.set(0.5, 0.5, 0); g.add(b); col = [1, 0.7, 0.1]; y += 0.3; }
     g.position.set(x, y, z); o.y0 = y; o.col = col; scene.add(g); this.list.push(o); return o;
   },
-  drop(x, z, type = 'cash', wk) { return this.make(type, x, z, wk); },
+  drop() { return null; }, // disabled: nothing is dropped any more
   update(dt) {
     const P = Game.player; const px = P.x, pz = P.z; const pxc = P.car ? P.car.x : px, pzc = P.car ? P.car.z : pz;
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -7739,7 +7738,7 @@ Game.hitMarker = (head) => { Game.hitT = 0.25; Game.hitHead = head; };
 const SPAWN_P = () => cornerPos(6, 6, 0), HOSPITAL = () => cornerPos(2, 2, 0), STATION = () => cornerPos(9, 3, 2);
 class Player extends Actor {
   constructor() {
-    super('player'); this.isPlayer = true; this.hp = 100; this.armor = 0; this.stamina = 100; this.weapons = { fists: { mag: 0, reserve: 0 }, pistol: { mag: 12, reserve: 72 } }; this.cur = 'fists'; this.fireT = 0; this.meleeT = 0; this.meleeHit = -1; this.vy = 0; this.aimHold = 0; this.entering = 0; this.exitT = 0; this.sprint = false; this.crouching = false; this.bustT = 0; this.hitFlash = 0; this.radioOn = true; this.radius = 0.36; this.setWeapon('fists'); this.human.hidden = false;
+    super('player'); this.isPlayer = true; this.hp = 100; this.armor = 0; this.stamina = 100; this.weapons = { fists: { mag: 0, reserve: 0 } }; this.cur = 'fists'; this.fireT = 0; this.meleeT = 0; this.meleeHit = -1; this.vy = 0; this.aimHold = 0; this.entering = 0; this.exitT = 0; this.sprint = false; this.crouching = false; this.bustT = 0; this.hitFlash = 0; this.radioOn = true; this.radius = 0.36; this.setWeapon('fists'); this.human.hidden = false;
   }
   giveWeapon(k) { const d = WeaponDefs[k]; if (!d) return; if (!this.weapons[k]) this.weapons[k] = { mag: d.mag, reserve: d.reserve || 0 }; else if (d.mag) this.weapons[k].reserve = Math.min((d.reserve || 0) * 2, this.weapons[k].reserve + (d.reserve || 0) * 0.5 + d.mag); this.equip(k); }
   equip(k) { if (!this.weapons[k]) { Game.notify('NO ' + WeaponDefs[k].name, 'info'); return; } this.cur = k; this.weaponKey = k; this.human.setWeapon(k); this.human.reloadT = -1; this.fireT = 0.2; Sound.click(); }
@@ -8798,7 +8797,9 @@ const RP = {
   // ------------------------------------------------------------ places (GPS)
   setWaypoint(x, z, name) { Game.waypoint = { x, z }; Game.routeT = 0; Game.notify('นำทางไป: ' + name, 'info'); Sound.click(); },
   nearestPlace(kind) { const P = Game.player; let best = null, bd = 1e12; for (const p of this.places) { if (kind && p.kind !== kind) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; best = p; } } return best; },
-  blipList() { return this.places.filter(p => p.blip).map(p => ({ x: p.x, z: p.z, c: p.color || '#35c0a0', s: 'ic', ic: p.ic, r: 7, l: p.n })); },
+  // the map shows only what matters to a visitor: shops, services, the job centre, parking; work sites (farms, mine, fishing...) stay off the map
+  BLIP_KINDS: new Set(['plaza', 'market', 'store', 'jobs', 'craft', 'dealer', 'garage']),
+  blipList() { return this.places.filter(p => p.blip && this.BLIP_KINDS.has(p.kind)).map(p => ({ x: p.x, z: p.z, c: p.color || '#35c0a0', s: 'ic', ic: p.ic, r: 7, l: p.n })); },
   // ================================================================ menus
   invRow(it, id, right, onclick, off) { const r = hx('div', 'shopRow' + (off ? ' off' : '')); r.innerHTML = '<div class="shopTx"><b>' + escH(it.ic + ' ' + it.n) + '</b><span>' + (id || '') + '</span></div><div class="shopPr">' + (right || '') + '</div>'; if (onclick && !off) r.onclick = onclick; return r; },
   bar(label, v, color) { return '<div class="rpBarL"><span>' + label + '</span><div class="rpBar"><i style="width:' + clamp(v, 0, 100) + '%;background:' + color + '"></i></div></div>'; },
@@ -10358,9 +10359,9 @@ const QualityUI = {
 };
 Gov.onChange = () => QualityUI.refresh();
 // ---------------------------------------------------------------- save / load
-Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, bank: Game.bank | 0, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save() })); } catch (e) { } };
+Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, bank: Game.bank | 0, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, wv: 2, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save() })); } catch (e) { } };
 Game.load = function () { try { const s = JSON.parse(localStorage.getItem('vcd_save_v2') || 'null'); return s; } catch (e) { return null; } };
-function applySave(s) { RP.load(s && s.rp); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons) for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
+function applySave(s) { RP.load(s && s.rp); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons && s.wv >= 2) /* saves from before the gun-shop-only rule (no wv) lose their guns once */ for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
 function onLockChange(locked) { if (!locked && Game.state === 'play' && !MapUI.open && !ShopUI.open && !RPUI.open && !Net.chatOpen && !Game.over) { Game.paused = true; $('pause').classList.remove('hidden'); } }
 
 // ---- 09_main.js
@@ -10374,10 +10375,8 @@ Hooks.onCrash = function (car, speed, px, pz) {
 };
 function scatterPickups() {
   const rc = () => { for (let k = 0; k < 20; k++) { const i = randi(0, CITY_N), j = randi(0, CITY_N), c = randi(0, 3); if (cornerValid(i, j, c)) { const p = cornerPos(i, j, c); return [p[0] + rand(-1.5, 1.5), p[1] + rand(-1.5, 1.5)]; } } return [9, 9]; };
-  for (let n = 0; n < 16; n++) { const p = rc(); Pickups.make('health', p[0], p[1]); }
-  for (let n = 0; n < 8; n++) { const p = rc(); Pickups.make('armor', p[0], p[1]); }
-  for (let n = 0; n < 30; n++) { const p = rc(); Pickups.make('package', p[0], p[1]); } Pickups.totalPackages = 30;
-  [['bat', cornerPos(6, 5, 1)], ['smg', cornerPos(4, 4, 0)], ['shotgun', cornerPos(8, 6, 2)], ['rifle', cornerPos(5, 9, 3)], ['smg', cornerPos(10, 10, 1)], ['shotgun', cornerPos(2, 6, 0)]].forEach(([k, p]) => { const o = Pickups.make('weapon', p[0], p[1], k); o.life = 1e9; });
+  // nothing lies around on the map any more (no weapons, cash, health / armor packs or hidden packages): guns come from the gun shop only
+  Pickups.totalPackages = 0; void rc;
 }
 function carsStep(dt) {
   for (const c of Cars) { if (c.wreck) { c.stepWreck(dt); continue; } if (c.net) continue; /* other players' cars are driven by network snapshots */ const moving = c.mode === 'player' || c.mode === 'traffic' || c.mode === 'police' || c.mode === 'ai' || Math.abs(c.u) + Math.abs(c.v) + Math.abs(c.r) > 0.08 || c.air || c.vy !== 0; if (moving) stepCar(c, dt); }

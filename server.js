@@ -39,7 +39,7 @@ function filterBad(s) { if (!cfg.badWords.length) return s; let o = s; for (cons
 const RPD = JSON.parse(fs.readFileSync(path.join(__dirname, 'rp_data.json'), 'utf8')); // economy tables (shared with the client build)
 const NEWBIE_POS = [-33.5, -39.5]; // plaza spawn (block 5,5) — new accounts appear next to the gift box
 const emptyRP = () => ({ v: 1, inv: {}, cars: [], xp: 0, card: 0, st: 0, n: [100, 100, 100], seq: 1, s: { picked: 0, mined: 0, fished: 0, crafted: 0, sold: 0 } });
-const DEFAULT_PROFILE = () => ({ money: 0, weapons: { pistol: [12, 72] }, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, bank: 0, pos: NEWBIE_POS.slice(), rp: emptyRP() });
+const DEFAULT_PROFILE = () => ({ money: 0, weapons: {}, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, bank: 0, pos: NEWBIE_POS.slice(), rp: emptyRP() });
 const Store = {
   file: path.join(cfg.dataDir, 'accounts.json'), db: { users: {} }, dirty: false,
   load() { try { this.db = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (!this.db.users) this.db.users = {}; } catch (e) { if (fs.existsSync(this.file)) { fs.copyFileSync(this.file, this.file + '.corrupt-' + Date.now()); log('! accounts.json unreadable, backup kept'); } } },
@@ -52,6 +52,8 @@ Store.load();
 // weapons from every account -- online players at once, offline / vault-restored accounts at their next login. State file keeps the live value on disk hosts.
 const STATE_FILE = path.join(cfg.dataDir, 'state.json');
 try { const st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); if (st && st.weaponEpoch > cfg.weaponEpoch) cfg.weaponEpoch = st.weaponEpoch | 0; } catch (e) { }
+// guns are sold only in the gun shop now: this built-in floor strips every account's weapons once (at its next login / at start-up), whatever WEAPON_EPOCH says
+const WEAPON_FLOOR = 20261212; if (cfg.weaponEpoch < WEAPON_FLOOR) cfg.weaponEpoch = WEAPON_FLOOR;
 function saveState() { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ weaponEpoch: cfg.weaponEpoch })); } catch (e) { } }
 function stripWeapons(u) { const p = u.profile, n = p.weapons && typeof p.weapons === 'object' ? Object.keys(p.weapons).length : 0; p.weapons = {}; p.cur = 'fists'; u.wEpoch = cfg.weaponEpoch; Store.mark(); return n; }
 function epochCheck(u) { if ((u.wEpoch | 0) < cfg.weaponEpoch) { const n = stripWeapons(u); log('~ weapons removed (epoch ' + cfg.weaponEpoch + ') from', u.name, '(' + n + ')'); return true; } return false; }
