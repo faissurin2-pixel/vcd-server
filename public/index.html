@@ -338,6 +338,16 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 .phBkH .rpTick small{color:#8b909c;font-size:10px}
 .phTabs{display:flex;gap:6px;margin:4px 0 8px}.phTabs button{flex:1;background:#26282f;border:none;color:#cfd3dc;border-radius:12px;padding:6px 4px;font-size:12px;font-family:inherit;cursor:pointer}.phTabs button.on{background:#2a7bf0;color:#fff}
 .phRk .rpTick small{font-size:10px}
+/* FASHION HOUSE try-on room: the menu docks to the right, the 3-D view stays visible on the left */
+#rpm.fashMode{background:transparent;justify-content:flex-end;padding-right:2vw}
+.rpPanel.fash{width:min(470px,92vw);height:min(700px,95vh);max-height:none;background:linear-gradient(#251021ee,#150a14f2);border-color:#e04fb8}
+.rpPanel.fash #rpBody{flex:1;min-height:0;overflow:auto}
+.fashTop{display:flex;gap:6px;justify-content:space-between;margin:2px 0 8px}.fashTop .rpBtn{flex:1;padding:6px 6px;font-size:13px}
+.fashTry{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#3a2a10;border:1px solid #e0a830;border-radius:8px;padding:6px 10px;margin:4px 0}
+.fashSlot{display:flex;align-items:center;gap:10px;margin:12px 0 4px;padding:6px 10px;background:#2a1626;border-left:4px solid #e04fb8;border-radius:4px}.fashSlot b{font-size:15px}.fashSlot span{flex:1;font-size:12px;color:#d8c0d0}
+.rpPanel.fash .shopRow{padding:8px 12px;margin:4px 0}.rpPanel.fash .shopTx b{font-size:15px}.rpPanel.fash .shopTx b em{font-size:12px;color:#ffb4ea}
+@media (max-width:720px){#rpm.fashMode{padding-right:0;align-items:flex-end}.rpPanel.fash{width:100vw;height:56vh;border-radius:14px 14px 0 0}}
+
 </style></head><body><div id="boot"><div class="bootBox"><h1>VICE CITY <span>DRIFT</span></h1><div class="bootBar"><i id="bootFill"></i></div><div id="bootTxt">กำลังโหลดเกม… 0%</div><p id="bootTip">ไฟล์เกมประมาณ 16 MB — ครั้งแรกอาจใช้เวลาสักครู่ ครั้งต่อไปเบราว์เซอร์จำไว้ จะเข้าเร็วขึ้นมาก</p><button id="bootRetry" class="hidden" onclick="location.reload()">รีเฟรชหน้านี้</button></div></div>
 <script>(function(){var f=document.getElementById('bootFill'),t=document.getElementById('bootTxt'),k=document.getElementById('bootTip'),r=document.getElementById('bootRetry');var cur=0,lim=0,lab='กำลังโหลดเกม…';function paint(){var v=Math.max(0,Math.min(100,Math.floor(cur)));if(f)f.style.width=v+'%';if(t)t.textContent=lab+' '+v+'%';}window.__bp=function(p,l,max){cur=Math.max(cur,p);lim=Math.max(cur,max||p);if(l)lab=l;paint();};setInterval(function(){if(lim>cur+0.5&&!window.__booted){cur+=(lim-cur)*0.035;paint();}},250);window.__bootFail=function(m){if(t)t.textContent='โหลดเกมไม่สำเร็จ';if(k)k.textContent=m||'ลองรีเฟรชหน้านี้ ถ้ายังไม่ได้ให้ลองเปลี่ยนเบราว์เซอร์ (แนะนำ Chrome/Edge รุ่นใหม่)';if(r)r.classList.remove('hidden');};window.addEventListener('error',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+(e&&e.message||'ไม่ทราบสาเหตุ'));});window.addEventListener('unhandledrejection',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+((e&&e.reason&&e.reason.message)||'ไม่ทราบสาเหตุ'));});})();</script>
 <canvas id="game"></canvas>
@@ -7098,13 +7108,14 @@ const OVERLAY_ONCE = new Set(['Death01', 'Jump_Start', 'Jump_Land', 'Hit_Chest',
 // ---- per-human animation state (mixed into Human)
 Human.prototype._swapAnim = function () {
   const ch = this.skin && AnimLib.chars && AnimLib.chars[this.skin], cj = !ch && this.kind === 'player' && AnimLib.cjRoot, own = ch || cj, root = THREE.SkeletonUtils.clone(ch ? ch.root : cj ? AnimLib.cjRoot : AnimLib.root); this.animRoot = root; this.isCJ = !!own;
-  if (this.sc0 === undefined) this.sc0 = this.sc; this.sc = ch ? ch.ht / 1.77 : this.sc0;
+  if (this.sc0 === undefined) this.sc0 = this.sc; this.sc = ch ? ch.ht / 1.77 : this.sc0; if (this.kind === 'player') this.sc = Math.max(0.92, Math.min(1.08, this.sc)); // a bought skin never makes the player tiny / huge
   if (!own) { this.mat.dispose(); this.mat = animMaterial(this.pal, this.variant); }
   root.traverse(o => { if (o.isSkinnedMesh) { if (!own) o.material = this.mat; o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
   this.pivot.remove(this.mesh); this.mesh = root; const sc = this.sc * (0.98 + Math.random() * 0.04); root.scale.setScalar(sc); this.pivot.add(root);
   this.mixer = new THREE.AnimationMixer(root); this.anim = true; this.aL = {}; this.aU = {}; this.ov = null; this._lastAtk = -1; this._lastKick = 0; this._lastRel = -1; this._lastHit = 0; this.accDt = 0;
   this.handR = null; root.traverse(o => { if (o.isBone && o.name === 'hand_r') this.handR = o; });
   this.bones = this.bones || {}; this.setWeapon(this.weapon); this._animUpdate(0.016, true);
+  if (Human.fashionHook) Human.fashionHook(this); // re-attach hats / glasses / backpacks to the new skeleton
 };
 Human.prototype.setSkin = function (key) { this.skin = key || null; if (this.anim) { if (this.mixer) { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.animRoot); } this._swapAnim(); } };
 Human.prototype._layer = function (L, clipSet, targets, tsMap, dt, rate) {
@@ -7724,7 +7735,7 @@ Object.assign(MilBase, {
 });
 
 // ---- 06z_rpdata.js
-const RPD={"version":1,"starter":{"money":20000,"car":"mustang","colors":[0,1,2,3,4,5]},"bag":{"base":30,"backpack":25},"needs":{"food":0.045,"water":0.07,"clean":0.025,"workMul":1.6},"levels":{"k":25,"card2":{"lvl":4,"price":3000},"card3":{"lvl":9,"price":15000}},"cardNames":["ไม่มีบัตร","บัตรทำงาน ระดับล่าง","บัตรทำงาน ระดับกลาง","บัตรทำงาน ระดับบน"],"cardPrice1":400,"market":{"tick":240,"central":{"lo":0.88,"hi":1.12},"world":{"lo":0.6,"hi":1.9,"minTier":2,"fee":0.05}},"items":{"water":{"n":"น้ำดื่ม","ic":"💧","w":0.4,"p":15,"c":"food","use":{"water":35}},"cola":{"n":"น้ำอัดลม","ic":"🥤","w":0.4,"p":25,"c":"food","use":{"water":25,"food":5}},"bread":{"n":"ขนมปัง","ic":"🍞","w":0.2,"p":20,"c":"food","use":{"food":25}},"rice":{"n":"ข้าวกะเพราไข่ดาว","ic":"🍳","w":0.5,"p":45,"c":"food","use":{"food":45}},"burger":{"n":"เบอร์เกอร์","ic":"🍔","w":0.4,"p":60,"c":"food","use":{"food":40,"water":8}},"juice":{"n":"น้ำส้มคั้นสด","ic":"🧃","w":0.4,"p":70,"c":"food","use":{"water":45,"food":10},"sell":1},"grapejuice":{"n":"น้ำองุ่น","ic":"🍷","w":0.4,"p":85,"c":"food","use":{"water":45,"food":12},"sell":1},"durianpaste":{"n":"ทุเรียนกวน","ic":"🍘","w":0.5,"p":190,"c":"food","use":{"food":50},"sell":1},"medkit":{"n":"ชุดปฐมพยาบาล","ic":"🩹","w":0.5,"p":150,"c":"med","use":{"hp":60}},"soap":{"n":"สบู่","ic":"🧼","w":0.2,"p":30,"c":"hygiene"},"rod":{"n":"เบ็ดตกปลา","ic":"🎣","w":1,"p":250,"c":"tool","unique":1},"bait":{"n":"เหยื่อตกปลา","ic":"🪱","w":0.05,"p":8,"c":"tool"},"pickaxe":{"n":"ที่ขุดเหมือง","ic":"⛏️","w":3,"p":600,"c":"tool","unique":1},"phone":{"n":"โทรศัพท์มือถือ","ic":"📱","w":0.3,"p":900,"c":"tool","unique":1},"backpack":{"n":"กระเป๋าเป้","ic":"🎒","w":0,"p":1500,"c":"tool","unique":1,"bag":25},"orange":{"n":"ส้ม","ic":"🍊","w":0.3,"p":14,"c":"crop","sell":1},"grape":{"n":"องุ่น","ic":"🍇","w":0.2,"p":18,"c":"crop","sell":1},"durian":{"n":"ทุเรียน","ic":"🥭","w":1.5,"p":58,"c":"crop","sell":1},"tilapia":{"n":"ปลานิล","ic":"🐟","w":0.6,"p":38,"c":"fish","sell":1},"catfish":{"n":"ปลาดุก","ic":"🐟","w":0.7,"p":48,"c":"fish","sell":1},"snakehead":{"n":"ปลาช่อน","ic":"🐟","w":0.8,"p":62,"c":"fish","sell":1},"seabass":{"n":"ปลากะพง","ic":"🐠","w":1.1,"p":95,"c":"fish","sell":1},"arowana":{"n":"ปลาอะโรวาน่า (หายาก)","ic":"🐉","w":1.4,"p":750,"c":"fish","sell":1},"boot":{"n":"รองเท้าเก่า","ic":"🥾","w":0.5,"p":1,"c":"junk","sell":1},"stone":{"n":"หิน","ic":"🪨","w":1.4,"p":6,"c":"ore","sell":1},"coal":{"n":"ถ่านหิน","ic":"⚫","w":1,"p":16,"c":"ore","sell":1},"iron":{"n":"แร่เหล็ก","ic":"🔩","w":1.5,"p":32,"c":"ore","sell":1},"copper":{"n":"แร่ทองแดง","ic":"🟤","w":1.2,"p":28,"c":"ore","sell":1},"gold":{"n":"ทองดิบ","ic":"🟡","w":0.5,"p":320,"c":"ore","sell":1},"diamond":{"n":"เพชรดิบ","ic":"💎","w":0.1,"p":1200,"c":"ore","sell":1},"iron_bar":{"n":"เหล็กแท่ง","ic":"▬","w":1.2,"p":95,"c":"bar","sell":1},"copper_bar":{"n":"ทองแดงแท่ง","ic":"▬","w":1,"p":80,"c":"bar","sell":1},"gold_bar":{"n":"ทองคำแท่ง","ic":"🥇","w":1,"p":1350,"c":"bar","sell":1},"cut_diamond":{"n":"เพชรเจียระไน","ic":"💠","w":0.1,"p":2200,"c":"jewel","sell":1},"gold_ring":{"n":"แหวนทอง","ic":"💍","w":0.1,"p":1900,"c":"jewel","sell":1},"gold_chain":{"n":"สร้อยทอง","ic":"📿","w":0.2,"p":3300,"c":"jewel","sell":1},"diamond_ring":{"n":"แหวนเพชร","ic":"💎","w":0.1,"p":5800,"c":"jewel","sell":1},"axe":{"n":"ขวานตัดไม้","ic":"🪓","w":2.5,"p":450,"c":"tool","unique":1},"coconut":{"n":"มะพร้าว","ic":"🥥","w":0.9,"p":24,"c":"crop","sell":1},"ricegrain":{"n":"ข้าวเปลือก","ic":"🌾","w":0.4,"p":9,"c":"crop","sell":1},"egg":{"n":"ไข่ไก่","ic":"🥚","w":0.1,"p":11,"c":"crop","sell":1},"honey":{"n":"น้ำผึ้งดิบ","ic":"🍯","w":0.5,"p":62,"c":"crop","sell":1},"log":{"n":"ซุงไม้","ic":"🪵","w":2.5,"p":40,"c":"wood","sell":1},"sand":{"n":"ทราย","ic":"🏖️","w":1.2,"p":9,"c":"ore","sell":1},"granite":{"n":"หินแกรนิต","ic":"🪨","w":1.6,"p":34,"c":"ore","sell":1},"marble":{"n":"หินอ่อนดิบ","ic":"⬜","w":1.8,"p":220,"c":"ore","sell":1},"marble_slab":{"n":"แผ่นหินอ่อน","ic":"🔲","w":2,"p":480,"c":"goods","sell":1},"plank":{"n":"ไม้กระดาน","ic":"🟫","w":0.8,"p":38,"c":"wood","sell":1},"chair":{"n":"เก้าอี้ไม้","ic":"🪑","w":3,"p":230,"c":"goods","sell":1},"table":{"n":"โต๊ะไม้","ic":"🛋️","w":5,"p":520,"c":"goods","sell":1},"nail":{"n":"ตะปู","ic":"📌","w":0.05,"p":24,"c":"goods","sell":1},"horseshoe":{"n":"เกือกม้า","ic":"🧲","w":0.8,"p":170,"c":"goods","sell":1},"copper_pot":{"n":"หม้อทองแดง","ic":"🫕","w":1.5,"p":290,"c":"goods","sell":1},"ricewhite":{"n":"ข้าวสาร","ic":"🍚","w":0.3,"p":52,"c":"crop","sell":1},"coconut_water":{"n":"น้ำมะพร้าวสด","ic":"🧉","w":0.5,"p":52,"c":"food","use":{"water":50,"food":6},"sell":1},"omelet":{"n":"ไข่เจียว","ic":"🍳","w":0.3,"p":40,"c":"food","use":{"food":32},"sell":1},"honeyjar":{"n":"น้ำผึ้งขวด","ic":"🫙","w":0.5,"p":165,"c":"food","use":{"food":20,"water":10},"sell":1},"friedrice":{"n":"ข้าวผัดไข่","ic":"🍛","w":0.5,"p":105,"c":"food","use":{"food":55},"sell":1},"grilled_tilapia":{"n":"ปลานิลเผาเกลือ","ic":"🐟","w":0.5,"p":85,"c":"food","use":{"food":50},"sell":1},"catfish_curry":{"n":"แกงเผ็ดปลาดุก","ic":"🍛","w":0.6,"p":160,"c":"food","use":{"food":55,"water":5},"sell":1},"tomyum":{"n":"ต้มยำปลาช่อน","ic":"🍲","w":0.6,"p":170,"c":"food","use":{"food":55,"water":20},"sell":1},"steamed_seabass":{"n":"ปลากะพงนึ่งมะนาว","ic":"🍽️","w":0.6,"p":210,"c":"food","use":{"food":60,"water":10},"sell":1},"honeytoast":{"n":"ขนมปังน้ำผึ้ง","ic":"🥪","w":0.3,"p":130,"c":"food","use":{"food":45},"sell":1},"durian_ice":{"n":"ไอศกรีมทุเรียน","ic":"🍨","w":0.4,"p":150,"c":"food","use":{"food":30,"water":15},"sell":1}},"store":["water","cola","bread","rice","burger","soap","medkit","rod","bait","pickaxe","axe","phone","backpack"],"cars":{"fiat":{"price":9500},"sedan":{"price":12500},"willys":{"price":15000},"van":{"price":19000},"triton":{"price":26000},"suv":{"price":29000},"muscle":{"price":31000},"mustang":{"price":38000},"sports":{"price":46000},"skyline":{"price":62000},"m1":{"price":78000},"m1t":{"price":98000},"testarossa":{"price":145000}},"carResale":0.55,"wreckFee":0.08,"jobs":{"orange":{"n":"เก็บส้ม","ic":"🍊","tier":1,"item":"orange","t":1.5,"xp":3,"n1":1,"n2":2,"kind":"orange"},"grape":{"n":"เก็บองุ่น","ic":"🍇","tier":1,"item":"grape","t":1.4,"xp":3,"n1":1,"n2":3,"kind":"grape"},"durian":{"n":"เก็บทุเรียน","ic":"🥭","tier":1,"item":"durian","t":3.2,"xp":9,"n1":1,"n2":1,"kind":"durian"},"coconut":{"n":"เก็บมะพร้าว","ic":"🥥","tier":1,"item":"coconut","t":2,"xp":4,"n1":1,"n2":2,"kind":"coconut"},"rice":{"n":"เกี่ยวข้าว","ic":"🌾","tier":1,"item":"ricegrain","t":1.2,"xp":2,"n1":2,"n2":3,"kind":"rice"},"egg":{"n":"เก็บไข่ไก่","ic":"🥚","tier":1,"item":"egg","t":1.2,"xp":2,"n1":1,"n2":3,"kind":"egg"},"honey":{"n":"เก็บน้ำผึ้ง","ic":"🍯","tier":1,"item":"honey","t":3,"xp":8,"n1":1,"n2":1,"kind":"honey"},"fishing":{"n":"ตกปลา","ic":"🎣","tier":1,"xp":8,"kind":"fish","tool":"rod"},"mining":{"n":"ขุดเหมือง","ic":"⛏️","tier":2,"t":1.5,"xp":4,"hp":5,"kind":"mine","tool":"pickaxe","drops":{"stone":46.5,"coal":22,"iron":16,"copper":10,"gold":2.8,"diamond":0.7}},"logging":{"n":"ตัดไม้","ic":"🪓","tier":2,"item":"log","t":2.6,"xp":6,"n1":1,"n2":2,"kind":"logging","tool":"axe"},"quarry":{"n":"เหมืองหิน","ic":"🪨","tier":2,"t":1.6,"xp":4,"kind":"quarry","tool":"pickaxe","drops":{"stone":32,"sand":24,"granite":30,"marble":10}},"chef":{"n":"พ่อครัว","ic":"🍳","tier":2,"craft":"grill","kind":"craft"},"carpenter":{"n":"ช่างไม้","ic":"🪚","tier":2,"craft":"sawmill","kind":"craft"},"smith":{"n":"ช่างตีเหล็ก","ic":"⚒️","tier":2,"craft":"forge","kind":"craft"}},"fish":{"tilapia":34,"catfish":26,"snakehead":20,"seabass":10,"boot":6,"arowana":2.5},"recipes":[{"id":"juice","st":"kitchen","in":{"orange":3},"out":"juice","t":3,"xp":4},{"id":"grapejuice","st":"kitchen","in":{"grape":3},"out":"grapejuice","t":3,"xp":4},{"id":"durianpaste","st":"kitchen","in":{"durian":2},"out":"durianpaste","t":4,"xp":6},{"id":"iron_bar","st":"forge","in":{"iron":2,"coal":1},"out":"iron_bar","t":4,"xp":6},{"id":"copper_bar","st":"forge","in":{"copper":2,"coal":1},"out":"copper_bar","t":4,"xp":6},{"id":"gold_bar","st":"forge","in":{"gold":3,"coal":2},"out":"gold_bar","t":6,"xp":25},{"id":"pickaxe","st":"bench","in":{"iron_bar":2,"stone":4},"out":"pickaxe","t":5,"xp":8},{"id":"cut_diamond","st":"jeweler","in":{"diamond":1,"coal":1},"out":"cut_diamond","t":7,"xp":40,"tier":3},{"id":"gold_ring","st":"jeweler","in":{"gold_bar":1},"out":"gold_ring","t":6,"xp":20,"tier":3},{"id":"gold_chain","st":"jeweler","in":{"gold_bar":2},"out":"gold_chain","t":7,"xp":30,"tier":3},{"id":"diamond_ring","st":"jeweler","in":{"gold_ring":1,"cut_diamond":1},"out":"diamond_ring","t":8,"xp":60,"tier":3},{"id":"coconut_water","st":"kitchen","in":{"coconut":1},"out":"coconut_water","t":2,"xp":3},{"id":"omelet","st":"kitchen","in":{"egg":2},"out":"omelet","t":3,"xp":3},{"id":"honeyjar","st":"kitchen","in":{"honey":2},"out":"honeyjar","t":3,"xp":5},{"id":"ricewhite","st":"mill","in":{"ricegrain":4},"out":"ricewhite","t":4,"xp":4},{"id":"plank","st":"sawmill","in":{"log":2},"out":"plank","t":4,"xp":6,"q":3},{"id":"chair","st":"sawmill","in":{"plank":3},"out":"chair","t":6,"xp":12,"tier":2},{"id":"table","st":"sawmill","in":{"plank":5,"nail":4},"out":"table","t":8,"xp":22,"tier":2},{"id":"nail","st":"forge","in":{"iron_bar":1},"out":"nail","t":3,"xp":5,"q":6,"tier":2},{"id":"horseshoe","st":"forge","in":{"iron_bar":1,"coal":1},"out":"horseshoe","t":5,"xp":10,"tier":2},{"id":"copper_pot","st":"forge","in":{"copper_bar":2},"out":"copper_pot","t":6,"xp":12,"tier":2},{"id":"marble_slab","st":"bench","in":{"marble":1},"out":"marble_slab","t":6,"xp":18,"tier":2},{"id":"friedrice","st":"grill","in":{"ricewhite":1,"egg":1},"out":"friedrice","t":5,"xp":10,"tier":2},{"id":"grilled_tilapia","st":"grill","in":{"tilapia":1},"out":"grilled_tilapia","t":4,"xp":8,"tier":2},{"id":"catfish_curry","st":"grill","in":{"catfish":1,"ricewhite":1},"out":"catfish_curry","t":6,"xp":14,"tier":2},{"id":"tomyum","st":"grill","in":{"snakehead":1,"coconut":1},"out":"tomyum","t":7,"xp":16,"tier":2},{"id":"steamed_seabass","st":"grill","in":{"seabass":1},"out":"steamed_seabass","t":6,"xp":16,"tier":2},{"id":"honeytoast","st":"grill","in":{"bread":1,"honey":1},"out":"honeytoast","t":4,"xp":9,"tier":2},{"id":"durian_ice","st":"grill","in":{"durian":1,"coconut":1},"out":"durian_ice","t":6,"xp":12,"tier":2}],"stations":{"kitchen":{"n":"โต๊ะครัว","ic":"🍳"},"forge":{"n":"เตาหลอมแร่","ic":"🔥"},"bench":{"n":"โต๊ะช่าง","ic":"🛠️"},"jeweler":{"n":"โต๊ะช่างเพชรทอง (ระดับบน)","ic":"💍"},"sawmill":{"n":"โรงเลื่อยไม้ · ช่างไม้","ic":"🪚"},"mill":{"n":"โรงสีข้าว","ic":"🌾"},"grill":{"n":"ครัวร้านอาหาร (พ่อครัว)","ic":"🍖"}}};
+const RPD={"version":1,"starter":{"money":20000,"car":"mustang","colors":[0,1,2,3,4,5]},"bag":{"base":30,"backpack":25},"needs":{"food":0.045,"water":0.07,"clean":0.025,"workMul":1.6},"levels":{"k":25,"card2":{"lvl":4,"price":3000},"card3":{"lvl":9,"price":15000}},"cardNames":["ไม่มีบัตร","บัตรทำงาน ระดับล่าง","บัตรทำงาน ระดับกลาง","บัตรทำงาน ระดับบน"],"cardPrice1":400,"market":{"tick":240,"central":{"lo":0.88,"hi":1.12},"world":{"lo":0.6,"hi":1.9,"minTier":2,"fee":0.05}},"items":{"water":{"n":"น้ำดื่ม","ic":"💧","w":0.4,"p":15,"c":"food","use":{"water":35}},"cola":{"n":"น้ำอัดลม","ic":"🥤","w":0.4,"p":25,"c":"food","use":{"water":25,"food":5}},"bread":{"n":"ขนมปัง","ic":"🍞","w":0.2,"p":20,"c":"food","use":{"food":25}},"rice":{"n":"ข้าวกะเพราไข่ดาว","ic":"🍳","w":0.5,"p":45,"c":"food","use":{"food":45}},"burger":{"n":"เบอร์เกอร์","ic":"🍔","w":0.4,"p":60,"c":"food","use":{"food":40,"water":8}},"juice":{"n":"น้ำส้มคั้นสด","ic":"🧃","w":0.4,"p":70,"c":"food","use":{"water":45,"food":10},"sell":1},"grapejuice":{"n":"น้ำองุ่น","ic":"🍷","w":0.4,"p":85,"c":"food","use":{"water":45,"food":12},"sell":1},"durianpaste":{"n":"ทุเรียนกวน","ic":"🍘","w":0.5,"p":190,"c":"food","use":{"food":50},"sell":1},"medkit":{"n":"ชุดปฐมพยาบาล","ic":"🩹","w":0.5,"p":150,"c":"med","use":{"hp":60}},"soap":{"n":"สบู่","ic":"🧼","w":0.2,"p":30,"c":"hygiene"},"rod":{"n":"เบ็ดตกปลา","ic":"🎣","w":1,"p":250,"c":"tool","unique":1},"bait":{"n":"เหยื่อตกปลา","ic":"🪱","w":0.05,"p":8,"c":"tool"},"pickaxe":{"n":"ที่ขุดเหมือง","ic":"⛏️","w":3,"p":600,"c":"tool","unique":1},"phone":{"n":"โทรศัพท์มือถือ","ic":"📱","w":0.3,"p":900,"c":"tool","unique":1},"backpack":{"n":"กระเป๋าเป้","ic":"🎒","w":0,"p":1500,"c":"tool","unique":1,"bag":25},"orange":{"n":"ส้ม","ic":"🍊","w":0.3,"p":14,"c":"crop","sell":1},"grape":{"n":"องุ่น","ic":"🍇","w":0.2,"p":18,"c":"crop","sell":1},"durian":{"n":"ทุเรียน","ic":"🥭","w":1.5,"p":58,"c":"crop","sell":1},"tilapia":{"n":"ปลานิล","ic":"🐟","w":0.6,"p":38,"c":"fish","sell":1},"catfish":{"n":"ปลาดุก","ic":"🐟","w":0.7,"p":48,"c":"fish","sell":1},"snakehead":{"n":"ปลาช่อน","ic":"🐟","w":0.8,"p":62,"c":"fish","sell":1},"seabass":{"n":"ปลากะพง","ic":"🐠","w":1.1,"p":95,"c":"fish","sell":1},"arowana":{"n":"ปลาอะโรวาน่า (หายาก)","ic":"🐉","w":1.4,"p":750,"c":"fish","sell":1},"boot":{"n":"รองเท้าเก่า","ic":"🥾","w":0.5,"p":1,"c":"junk","sell":1},"stone":{"n":"หิน","ic":"🪨","w":1.4,"p":6,"c":"ore","sell":1},"coal":{"n":"ถ่านหิน","ic":"⚫","w":1,"p":16,"c":"ore","sell":1},"iron":{"n":"แร่เหล็ก","ic":"🔩","w":1.5,"p":32,"c":"ore","sell":1},"copper":{"n":"แร่ทองแดง","ic":"🟤","w":1.2,"p":28,"c":"ore","sell":1},"gold":{"n":"ทองดิบ","ic":"🟡","w":0.5,"p":320,"c":"ore","sell":1},"diamond":{"n":"เพชรดิบ","ic":"💎","w":0.1,"p":1200,"c":"ore","sell":1},"iron_bar":{"n":"เหล็กแท่ง","ic":"▬","w":1.2,"p":95,"c":"bar","sell":1},"copper_bar":{"n":"ทองแดงแท่ง","ic":"▬","w":1,"p":80,"c":"bar","sell":1},"gold_bar":{"n":"ทองคำแท่ง","ic":"🥇","w":1,"p":1350,"c":"bar","sell":1},"cut_diamond":{"n":"เพชรเจียระไน","ic":"💠","w":0.1,"p":2200,"c":"jewel","sell":1},"gold_ring":{"n":"แหวนทอง","ic":"💍","w":0.1,"p":1900,"c":"jewel","sell":1},"gold_chain":{"n":"สร้อยทอง","ic":"📿","w":0.2,"p":3300,"c":"jewel","sell":1},"diamond_ring":{"n":"แหวนเพชร","ic":"💎","w":0.1,"p":5800,"c":"jewel","sell":1},"axe":{"n":"ขวานตัดไม้","ic":"🪓","w":2.5,"p":450,"c":"tool","unique":1},"coconut":{"n":"มะพร้าว","ic":"🥥","w":0.9,"p":24,"c":"crop","sell":1},"ricegrain":{"n":"ข้าวเปลือก","ic":"🌾","w":0.4,"p":9,"c":"crop","sell":1},"egg":{"n":"ไข่ไก่","ic":"🥚","w":0.1,"p":11,"c":"crop","sell":1},"honey":{"n":"น้ำผึ้งดิบ","ic":"🍯","w":0.5,"p":62,"c":"crop","sell":1},"log":{"n":"ซุงไม้","ic":"🪵","w":2.5,"p":40,"c":"wood","sell":1},"sand":{"n":"ทราย","ic":"🏖️","w":1.2,"p":9,"c":"ore","sell":1},"granite":{"n":"หินแกรนิต","ic":"🪨","w":1.6,"p":34,"c":"ore","sell":1},"marble":{"n":"หินอ่อนดิบ","ic":"⬜","w":1.8,"p":220,"c":"ore","sell":1},"marble_slab":{"n":"แผ่นหินอ่อน","ic":"🔲","w":2,"p":480,"c":"goods","sell":1},"plank":{"n":"ไม้กระดาน","ic":"🟫","w":0.8,"p":38,"c":"wood","sell":1},"chair":{"n":"เก้าอี้ไม้","ic":"🪑","w":3,"p":230,"c":"goods","sell":1},"table":{"n":"โต๊ะไม้","ic":"🛋️","w":5,"p":520,"c":"goods","sell":1},"nail":{"n":"ตะปู","ic":"📌","w":0.05,"p":24,"c":"goods","sell":1},"horseshoe":{"n":"เกือกม้า","ic":"🧲","w":0.8,"p":170,"c":"goods","sell":1},"copper_pot":{"n":"หม้อทองแดง","ic":"🫕","w":1.5,"p":290,"c":"goods","sell":1},"ricewhite":{"n":"ข้าวสาร","ic":"🍚","w":0.3,"p":52,"c":"crop","sell":1},"coconut_water":{"n":"น้ำมะพร้าวสด","ic":"🧉","w":0.5,"p":52,"c":"food","use":{"water":50,"food":6},"sell":1},"omelet":{"n":"ไข่เจียว","ic":"🍳","w":0.3,"p":40,"c":"food","use":{"food":32},"sell":1},"honeyjar":{"n":"น้ำผึ้งขวด","ic":"🫙","w":0.5,"p":165,"c":"food","use":{"food":20,"water":10},"sell":1},"friedrice":{"n":"ข้าวผัดไข่","ic":"🍛","w":0.5,"p":105,"c":"food","use":{"food":55},"sell":1},"grilled_tilapia":{"n":"ปลานิลเผาเกลือ","ic":"🐟","w":0.5,"p":85,"c":"food","use":{"food":50},"sell":1},"catfish_curry":{"n":"แกงเผ็ดปลาดุก","ic":"🍛","w":0.6,"p":160,"c":"food","use":{"food":55,"water":5},"sell":1},"tomyum":{"n":"ต้มยำปลาช่อน","ic":"🍲","w":0.6,"p":170,"c":"food","use":{"food":55,"water":20},"sell":1},"steamed_seabass":{"n":"ปลากะพงนึ่งมะนาว","ic":"🍽️","w":0.6,"p":210,"c":"food","use":{"food":60,"water":10},"sell":1},"honeytoast":{"n":"ขนมปังน้ำผึ้ง","ic":"🥪","w":0.3,"p":130,"c":"food","use":{"food":45},"sell":1},"durian_ice":{"n":"ไอศกรีมทุเรียน","ic":"🍨","w":0.4,"p":150,"c":"food","use":{"food":30,"water":15},"sell":1}},"store":["water","cola","bread","rice","burger","soap","medkit","rod","bait","pickaxe","axe","phone","backpack"],"cars":{"fiat":{"price":9500},"sedan":{"price":12500},"willys":{"price":15000},"van":{"price":19000},"triton":{"price":26000},"suv":{"price":29000},"muscle":{"price":31000},"mustang":{"price":38000},"sports":{"price":46000},"skyline":{"price":62000},"m1":{"price":78000},"m1t":{"price":98000},"testarossa":{"price":145000}},"carResale":0.55,"wreckFee":0.08,"jobs":{"orange":{"n":"เก็บส้ม","ic":"🍊","tier":1,"item":"orange","t":1.5,"xp":3,"n1":1,"n2":2,"kind":"orange"},"grape":{"n":"เก็บองุ่น","ic":"🍇","tier":1,"item":"grape","t":1.4,"xp":3,"n1":1,"n2":3,"kind":"grape"},"durian":{"n":"เก็บทุเรียน","ic":"🥭","tier":1,"item":"durian","t":3.2,"xp":9,"n1":1,"n2":1,"kind":"durian"},"coconut":{"n":"เก็บมะพร้าว","ic":"🥥","tier":1,"item":"coconut","t":2,"xp":4,"n1":1,"n2":2,"kind":"coconut"},"rice":{"n":"เกี่ยวข้าว","ic":"🌾","tier":1,"item":"ricegrain","t":1.2,"xp":2,"n1":2,"n2":3,"kind":"rice"},"egg":{"n":"เก็บไข่ไก่","ic":"🥚","tier":1,"item":"egg","t":1.2,"xp":2,"n1":1,"n2":3,"kind":"egg"},"honey":{"n":"เก็บน้ำผึ้ง","ic":"🍯","tier":1,"item":"honey","t":3,"xp":8,"n1":1,"n2":1,"kind":"honey"},"fishing":{"n":"ตกปลา","ic":"🎣","tier":1,"xp":8,"kind":"fish","tool":"rod"},"mining":{"n":"ขุดเหมือง","ic":"⛏️","tier":2,"t":1.5,"xp":4,"hp":5,"kind":"mine","tool":"pickaxe","drops":{"stone":46.5,"coal":22,"iron":16,"copper":10,"gold":2.8,"diamond":0.7}},"logging":{"n":"ตัดไม้","ic":"🪓","tier":2,"item":"log","t":2.6,"xp":6,"n1":1,"n2":2,"kind":"logging","tool":"axe"},"quarry":{"n":"เหมืองหิน","ic":"🪨","tier":2,"t":1.6,"xp":4,"kind":"quarry","tool":"pickaxe","drops":{"stone":32,"sand":24,"granite":30,"marble":10}},"chef":{"n":"พ่อครัว","ic":"🍳","tier":2,"craft":"grill","kind":"craft"},"carpenter":{"n":"ช่างไม้","ic":"🪚","tier":2,"craft":"sawmill","kind":"craft"},"smith":{"n":"ช่างตีเหล็ก","ic":"⚒️","tier":2,"craft":"forge","kind":"craft"}},"fish":{"tilapia":34,"catfish":26,"snakehead":20,"seabass":10,"boot":6,"arowana":2.5},"recipes":[{"id":"juice","st":"kitchen","in":{"orange":3},"out":"juice","t":3,"xp":4},{"id":"grapejuice","st":"kitchen","in":{"grape":3},"out":"grapejuice","t":3,"xp":4},{"id":"durianpaste","st":"kitchen","in":{"durian":2},"out":"durianpaste","t":4,"xp":6},{"id":"iron_bar","st":"forge","in":{"iron":2,"coal":1},"out":"iron_bar","t":4,"xp":6},{"id":"copper_bar","st":"forge","in":{"copper":2,"coal":1},"out":"copper_bar","t":4,"xp":6},{"id":"gold_bar","st":"forge","in":{"gold":3,"coal":2},"out":"gold_bar","t":6,"xp":25},{"id":"pickaxe","st":"bench","in":{"iron_bar":2,"stone":4},"out":"pickaxe","t":5,"xp":8},{"id":"cut_diamond","st":"jeweler","in":{"diamond":1,"coal":1},"out":"cut_diamond","t":7,"xp":40,"tier":3},{"id":"gold_ring","st":"jeweler","in":{"gold_bar":1},"out":"gold_ring","t":6,"xp":20,"tier":3},{"id":"gold_chain","st":"jeweler","in":{"gold_bar":2},"out":"gold_chain","t":7,"xp":30,"tier":3},{"id":"diamond_ring","st":"jeweler","in":{"gold_ring":1,"cut_diamond":1},"out":"diamond_ring","t":8,"xp":60,"tier":3},{"id":"coconut_water","st":"kitchen","in":{"coconut":1},"out":"coconut_water","t":2,"xp":3},{"id":"omelet","st":"kitchen","in":{"egg":2},"out":"omelet","t":3,"xp":3},{"id":"honeyjar","st":"kitchen","in":{"honey":2},"out":"honeyjar","t":3,"xp":5},{"id":"ricewhite","st":"mill","in":{"ricegrain":4},"out":"ricewhite","t":4,"xp":4},{"id":"plank","st":"sawmill","in":{"log":2},"out":"plank","t":4,"xp":6,"q":3},{"id":"chair","st":"sawmill","in":{"plank":3},"out":"chair","t":6,"xp":12,"tier":2},{"id":"table","st":"sawmill","in":{"plank":5,"nail":4},"out":"table","t":8,"xp":22,"tier":2},{"id":"nail","st":"forge","in":{"iron_bar":1},"out":"nail","t":3,"xp":5,"q":6,"tier":2},{"id":"horseshoe","st":"forge","in":{"iron_bar":1,"coal":1},"out":"horseshoe","t":5,"xp":10,"tier":2},{"id":"copper_pot","st":"forge","in":{"copper_bar":2},"out":"copper_pot","t":6,"xp":12,"tier":2},{"id":"marble_slab","st":"bench","in":{"marble":1},"out":"marble_slab","t":6,"xp":18,"tier":2},{"id":"friedrice","st":"grill","in":{"ricewhite":1,"egg":1},"out":"friedrice","t":5,"xp":10,"tier":2},{"id":"grilled_tilapia","st":"grill","in":{"tilapia":1},"out":"grilled_tilapia","t":4,"xp":8,"tier":2},{"id":"catfish_curry","st":"grill","in":{"catfish":1,"ricewhite":1},"out":"catfish_curry","t":6,"xp":14,"tier":2},{"id":"tomyum","st":"grill","in":{"snakehead":1,"coconut":1},"out":"tomyum","t":7,"xp":16,"tier":2},{"id":"steamed_seabass","st":"grill","in":{"seabass":1},"out":"steamed_seabass","t":6,"xp":16,"tier":2},{"id":"honeytoast","st":"grill","in":{"bread":1,"honey":1},"out":"honeytoast","t":4,"xp":9,"tier":2},{"id":"durian_ice","st":"grill","in":{"durian":1,"coconut":1},"out":"durian_ice","t":6,"xp":12,"tier":2}],"stations":{"kitchen":{"n":"โต๊ะครัว","ic":"🍳"},"forge":{"n":"เตาหลอมแร่","ic":"🔥"},"bench":{"n":"โต๊ะช่าง","ic":"🛠️"},"jeweler":{"n":"โต๊ะช่างเพชรทอง (ระดับบน)","ic":"💍"},"sawmill":{"n":"โรงเลื่อยไม้ · ช่างไม้","ic":"🪚"},"mill":{"n":"โรงสีข้าว","ic":"🌾"},"grill":{"n":"ครัวร้านอาหาร (พ่อครัว)","ic":"🍖"}},"fashion":{"slots":["head","ears","eyes","mouth","neck","back"],"skins":[{"id":"tommy","n":"ทอมมี่ เสื้อฮาวายฟ้า","p":3500,"d":"สไตล์ไวซ์ซิตี้"},{"id":"cop","n":"นายอำเภอ","p":2500,"d":"เครื่องแบบสีกากี"},{"id":"army","n":"ทหารพราง","p":2200,"d":"ชุดลายพราง"},{"id":"benny","n":"เบนนี่ ไม่ใส่เสื้อ","p":1200,"d":"สายแมสเกลี้ยงๆ"},{"id":"alien","n":"มนุษย์ต่างดาวเขียว","p":4500,"d":"ตัวเขียวสุดแปลก"},{"id":"woody","n":"คาวบอยตัวจิ๋ว","p":2800,"d":"ตัวเล็กน่ารัก"},{"id":"ff01","n":"อัศวินเกราะเงิน","p":5500,"d":"เกราะเทคโนสีเงิน"},{"id":"ff02","n":"จอมเวทน้ำแข็ง","p":6500,"d":"ผ้าคลุมม่วง มงกุฎน้ำแข็ง"},{"id":"ff03","n":"หนุ่มผมทอง เสื้อกั๊กแดง","p":3800,"d":"ผมทรงฮอว์ก"},{"id":"ff04","n":"กัปตันโจรสลัดสาว","p":4200,"d":"หมวกโจรสลัด"},{"id":"ff05","n":"นักรบทะเลทราย","p":4000,"d":"ผ้าโพกหัว ขนนกแดง"},{"id":"ff06","n":"สาวผมทองทวินเทล","p":4200,"d":"ผมยาวสองข้าง"},{"id":"ff07","n":"นักรบไวกิ้ง","p":4800,"d":"หมวกเขาวัว"},{"id":"ff08","n":"สุภาพบุรุษหมวกทรงสูง","p":5000,"d":"สูทสีม่วง"},{"id":"ff09","n":"นักล่าเสื้อกั๊กทอง","p":3600,"d":"ผมปรกหน้า"},{"id":"ff10","n":"จอมเวทชุดม่วง","p":4000,"d":"ผมตั้ง"},{"id":"ff11","n":"สาวผมขาวชุดม่วง","p":4200,"d":"ใส่แว่น"},{"id":"ff12","n":"หนุ่มผมแดง เสื้อคลุมเขียว","p":5200,"d":"โค้ทยาว"}],"items":[{"id":"cap_red","slot":"head","n":"หมวกแก๊ปแดง","p":250,"b":"cap","a":["#c9302c","#9e1f1b","#ffffff"]},{"id":"cap_blue","slot":"head","n":"หมวกแก๊ปน้ำเงิน","p":250,"b":"cap","a":["#1f4ea8","#163a80","#ffffff"]},{"id":"cap_black","slot":"head","n":"หมวกแก๊ปดำ","p":250,"b":"cap","a":["#1c1c20","#111114","#e0a830"]},{"id":"cap_white","slot":"head","n":"หมวกแก๊ปขาว","p":250,"b":"cap","a":["#f2f2f2","#d4d4d4","#c9302c"]},{"id":"cap_green","slot":"head","n":"หมวกแก๊ปเขียว","p":250,"b":"cap","a":["#2e7d4f","#1f5a37","#ffffff"]},{"id":"cap_yellow","slot":"head","n":"หมวกแก๊ปเหลือง","p":250,"b":"cap","a":["#f1c232","#c79a1a","#1c1c20"]},{"id":"beanie_black","slot":"head","n":"หมวกไหมพรมดำ","p":220,"b":"beanie","a":["#1d1d22","#2b2b31","#1d1d22"]},{"id":"beanie_gray","slot":"head","n":"หมวกไหมพรมเทา","p":220,"b":"beanie","a":["#8a8f98","#6f747c","#8a8f98"]},{"id":"beanie_red","slot":"head","n":"หมวกไหมพรมแดง","p":220,"b":"beanie","a":["#b8302b","#8f211d","#f0f0f0"]},{"id":"beanie_mustard","slot":"head","n":"หมวกไหมพรมเหลืองมัสตาร์ด","p":220,"b":"beanie","a":["#d9a62a","#b8861a","#d9a62a"]},{"id":"beanie_navy","slot":"head","n":"หมวกไหมพรมกรมท่า","p":220,"b":"beanie","a":["#1d2c55","#14203f","#e9e9e9"]},{"id":"cowboy_brown","slot":"head","n":"หมวกคาวบอยน้ำตาล","p":650,"b":"cowboy","a":["#7b5430","#3a2616"]},{"id":"cowboy_black","slot":"head","n":"หมวกคาวบอยดำ","p":720,"b":"cowboy","a":["#202024","#b08a2e"]},{"id":"cowboy_white","slot":"head","n":"หมวกคาวบอยขาว","p":700,"b":"cowboy","a":["#efe6d2","#8a6a3a"]},{"id":"bucket_beige","slot":"head","n":"หมวกบักเก็ตเบจ","p":280,"b":"bucket","a":["#d8c8a0","#b3a37a"]},{"id":"bucket_olive","slot":"head","n":"หมวกบักเก็ตเขียวขี้ม้า","p":280,"b":"bucket","a":["#6b7048","#4d5233"]},{"id":"bucket_pink","slot":"head","n":"หมวกบักเก็ตชมพู","p":280,"b":"bucket","a":["#f0a5be","#d27f9b"]},{"id":"fedora_black","slot":"head","n":"หมวกเฟโดร่าดำ","p":520,"b":"fedora","a":["#1b1b1f","#6a1f2b"]},{"id":"fedora_gray","slot":"head","n":"หมวกเฟโดร่าเทา","p":520,"b":"fedora","a":["#7d8088","#2a2a30"]},{"id":"fedora_brown","slot":"head","n":"หมวกเฟโดร่าน้ำตาล","p":540,"b":"fedora","a":["#6c4a2b","#201510"]},{"id":"tophat_black","slot":"head","n":"หมวกกลทรงสูง ดำ","p":900,"b":"tophat","a":["#18181b","#c9302c"]},{"id":"tophat_purple","slot":"head","n":"หมวกกลทรงสูง ม่วง","p":1100,"b":"tophat","a":["#4b2a7a","#f1c232"]},{"id":"helmet_red","slot":"head","n":"หมวกกันน็อกแดง","p":700,"b":"helmet","a":["#c9302c","#1c1c20"]},{"id":"helmet_white","slot":"head","n":"หมวกกันน็อกขาว","p":700,"b":"helmet","a":["#f2f2f2","#2a6ad0"]},{"id":"helmet_black","slot":"head","n":"หมวกกันน็อกดำ","p":700,"b":"helmet","a":["#1b1b1f","#e0a830"]},{"id":"helmet_yellow","slot":"head","n":"หมวกกันน็อกเหลือง","p":700,"b":"helmet","a":["#f1c232","#1c1c20"]},{"id":"hardhat_yellow","slot":"head","n":"หมวกนิรภัยเหลือง","p":300,"b":"hardhat","a":["#f2c21b"]},{"id":"hardhat_white","slot":"head","n":"หมวกนิรภัยขาว","p":300,"b":"hardhat","a":["#f1f1ee"]},{"id":"hardhat_orange","slot":"head","n":"หมวกนิรภัยส้ม","p":300,"b":"hardhat","a":["#f07a1a"]},{"id":"santa","slot":"head","n":"หมวกซานต้า","p":400,"b":"santa","a":["#d4272f","#ffffff"],"d":"ต้อนรับคริสต์มาส"},{"id":"crown_gold","slot":"head","n":"มงกุฎทอง","p":8000,"b":"crown","a":["#f2c230","#d62828","#2a6ad0"],"d":"สุดหรู"},{"id":"ngop","slot":"head","n":"งอบ","p":350,"b":"ngop","a":["#d9bb72","#9b7a3a"]},{"id":"beret_black","slot":"head","n":"หมวกเบเร่ต์ดำ","p":380,"b":"beret","a":["#1d1d22"]},{"id":"beret_red","slot":"head","n":"หมวกเบเร่ต์แดง","p":380,"b":"beret","a":["#b8242b"]},{"id":"catears_black","slot":"head","n":"ที่คาดผมหูแมว ดำ","p":320,"b":"catears","a":["#1d1d22","#f08ab0"]},{"id":"catears_pink","slot":"head","n":"ที่คาดผมหูแมว ชมพู","p":320,"b":"catears","a":["#f08ab0","#ffffff"]},{"id":"headband_red","slot":"head","n":"ผ้าคาดหัวแดง","p":140,"b":"headband","a":["#c9302c"]},{"id":"headband_white","slot":"head","n":"ผ้าคาดหัวขาว","p":140,"b":"headband","a":["#f4f4f4"]},{"id":"phones_black","slot":"ears","n":"หูฟังครอบหูดำ","p":450,"b":"phones","a":["#1d1d22","#3a3a42"]},{"id":"phones_white","slot":"ears","n":"หูฟังครอบหูขาว","p":450,"b":"phones","a":["#ececec","#b0b0b8"]},{"id":"phones_red","slot":"ears","n":"หูฟังครอบหูแดง","p":450,"b":"phones","a":["#c9302c","#2a2a30"]},{"id":"headset_neon","slot":"ears","n":"หูฟังเกมมิ่ง นีออน","p":750,"b":"phones","a":["#1b1b22","#24e0ff",1],"d":"มีไมค์ ไฟสีฟ้า"},{"id":"aviator_gold","slot":"eyes","n":"แว่นนักบิน กรอบทอง","p":600,"b":"aviator","a":["#e0b43a","#2b2418",2]},{"id":"aviator_silver","slot":"eyes","n":"แว่นนักบิน กรอบเงิน เลนส์ฟ้า","p":700,"b":"aviator","a":["#cfd5dc","#2f6fb5",2]},{"id":"round_black","slot":"eyes","n":"แว่นกลมเรโทร ดำ","p":350,"b":"roundg","a":["#18181b","#16161a",2]},{"id":"round_gold","slot":"eyes","n":"แว่นกลม กรอบทอง เลนส์ชมพู","p":380,"b":"roundg","a":["#d9a935","#d96a9a",2]},{"id":"way_black","slot":"eyes","n":"แว่นเวย์ฟาเรอร์ ดำ","p":400,"b":"wayfarer","a":["#141416","#111114",2]},{"id":"way_tort","slot":"eyes","n":"แว่นเวย์ฟาเรอร์ ลายกระ","p":420,"b":"wayfarer","a":["#7b4a22","#3a2a1a",2]},{"id":"clear_round","slot":"eyes","n":"แว่นสายตากลม","p":280,"b":"roundg","a":["#6d4a2a","#cfe8ff",3]},{"id":"clear_square","slot":"eyes","n":"แว่นสายตาเหลี่ยม","p":280,"b":"wayfarer","a":["#1b1b20","#cfe8ff",3]},{"id":"visor_cyan","slot":"eyes","n":"ไซเบอร์ไวเซอร์ ฟ้า","p":900,"b":"visor","a":["#1b1e26","#18d4ff"]},{"id":"visor_red","slot":"eyes","n":"ไซเบอร์ไวเซอร์ แดง","p":900,"b":"visor","a":["#1b1e26","#ff3a4a"]},{"id":"eyepatch","slot":"eyes","n":"ผ้าปิดตาโจรสลัด","p":150,"b":"eyepatch","a":["#101012"]},{"id":"heart_pink","slot":"eyes","n":"แว่นหัวใจ ชมพู","p":300,"b":"heart","a":["#ff4f9a","#ff9ac4"]},{"id":"mask_white","slot":"mouth","n":"หน้ากากอนามัยขาว","p":80,"b":"mask","a":["#f4f4f6"]},{"id":"mask_black","slot":"mouth","n":"หน้ากากอนามัยดำ","p":80,"b":"mask","a":["#1b1b20"]},{"id":"mask_blue","slot":"mouth","n":"หน้ากากอนามัยฟ้า","p":80,"b":"mask","a":["#8fc3e8"]},{"id":"mask_pink","slot":"mouth","n":"หน้ากากอนามัยชมพู","p":80,"b":"mask","a":["#f4b6cc"]},{"id":"bandana_red","slot":"mouth","n":"ผ้าโพกปากแดง","p":160,"b":"bandana","a":["#c02b2b","#ffffff"]},{"id":"bandana_black","slot":"mouth","n":"ผ้าโพกปากดำ","p":160,"b":"bandana","a":["#1c1c22","#8a8a92"]},{"id":"bandana_camo","slot":"mouth","n":"ผ้าโพกปากลายพราง","p":180,"b":"bandana","a":["#5b6b3a","#2c3a1c"]},{"id":"stache_black","slot":"mouth","n":"หนวดงอน ดำ","p":100,"b":"stache","a":["#141414",1]},{"id":"stache_brown","slot":"mouth","n":"หนวดงอน น้ำตาล","p":100,"b":"stache","a":["#5a3a1e",1]},{"id":"stache_chevron","slot":"mouth","n":"หนวดเฟรนช์","p":100,"b":"stache","a":["#2a1d12",0]},{"id":"beard_black","slot":"mouth","n":"เครายาว ดำ","p":260,"b":"beard","a":["#141414",0]},{"id":"beard_brown","slot":"mouth","n":"เครายาว น้ำตาล","p":260,"b":"beard","a":["#5a3a1e",0]},{"id":"goatee_black","slot":"mouth","n":"เคราแพะ ดำ","p":160,"b":"beard","a":["#141414",1]},{"id":"scarf_red","slot":"neck","n":"ผ้าพันคอแดง","p":280,"b":"scarf","a":["#c9302c","#f4f4f4"]},{"id":"scarf_gray","slot":"neck","n":"ผ้าพันคอเทา","p":280,"b":"scarf","a":["#8d9199","#5c6068"]},{"id":"scarf_blue","slot":"neck","n":"ผ้าพันคอน้ำเงิน","p":280,"b":"scarf","a":["#2a56b0","#f1c232"]},{"id":"scarf_yellow","slot":"neck","n":"ผ้าพันคอเหลือง","p":280,"b":"scarf","a":["#f1c232","#2a2a30"]},{"id":"chain_silver","slot":"neck","n":"สร้อยคอเงิน","p":1200,"b":"chain","a":["#d5dae2",0],"d":"โซ่เงิน"},{"id":"chain_gold","slot":"neck","n":"สร้อยคอทอง","p":2500,"b":"chain","a":["#f2c230",0],"d":"โซ่ทอง"},{"id":"chain_cuban","slot":"neck","n":"สร้อยทองคิวบัน","p":4500,"b":"chain","a":["#f2c230",1],"d":"ข้อหนาแบบแร็ปเปอร์"},{"id":"chain_cross","slot":"neck","n":"สร้อยทอง จี้กางเขน","p":3200,"b":"chain","a":["#f2c230",2]},{"id":"pearl","slot":"neck","n":"สร้อยไข่มุก","p":1800,"b":"pearl","a":["#f6f1e8"]},{"id":"bow_red","slot":"neck","n":"โบว์ผูกคอแดง","p":220,"b":"bowtie","a":["#c9302c"]},{"id":"bow_black","slot":"neck","n":"โบว์ผูกคอดำ","p":220,"b":"bowtie","a":["#1b1b1f"]},{"id":"bow_blue","slot":"neck","n":"โบว์ผูกคอน้ำเงิน","p":220,"b":"bowtie","a":["#2a56b0"]},{"id":"tie_red","slot":"neck","n":"เนคไทแดง","p":240,"b":"tie","a":["#c9302c"]},{"id":"tie_blue","slot":"neck","n":"เนคไทน้ำเงิน","p":240,"b":"tie","a":["#1f4ea8"]},{"id":"tie_black","slot":"neck","n":"เนคไทดำ","p":240,"b":"tie","a":["#1b1b1f"]},{"id":"lei","slot":"neck","n":"พวงมาลัยฮาวาย","p":180,"b":"lei","a":["#ff5a8a","#ffd24a","#ff8a3a","#ffffff"]},{"id":"pack_red","slot":"back","n":"กระเป๋าเป้แดง","p":450,"b":"backpack","a":["#c9302c","#2a2a30",0],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"pack_black","slot":"back","n":"กระเป๋าเป้ดำ","p":450,"b":"backpack","a":["#1f1f24","#c9302c",0],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"pack_blue","slot":"back","n":"กระเป๋าเป้น้ำเงิน","p":450,"b":"backpack","a":["#2058b8","#e9e9e9",0],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"pack_green","slot":"back","n":"กระเป๋าเป้เขียว","p":450,"b":"backpack","a":["#2f7d4a","#e0c070",0],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"pack_hiker","slot":"back","n":"เป้เดินป่าใบใหญ่ ส้ม","p":700,"b":"backpack","a":["#e0701c","#2a2a30",1],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"pack_tactical","slot":"back","n":"เป้ทหาร","p":900,"b":"backpack","a":["#59623a","#2b3120",2],"d":"เพื่อความสวยงามเท่านั้น"},{"id":"guitar_acoustic","slot":"back","n":"กีตาร์โปร่งสะพายหลัง","p":1200,"b":"guitar","a":["#c98a3c",0]},{"id":"guitar_electric","slot":"back","n":"กีตาร์ไฟฟ้า สีแดง","p":1800,"b":"guitar","a":["#c4202a",1]},{"id":"wings_angel","slot":"back","n":"ปีกนางฟ้า","p":4000,"b":"wings","a":["#fbfbff",0],"d":"ปีกขนนกสีขาว"},{"id":"wings_devil","slot":"back","n":"ปีกปีศาจ","p":4000,"b":"wings","a":["#7a1020",1],"d":"ปีกค้างคาวสีแดงเลือด"},{"id":"wings_butterfly","slot":"back","n":"ปีกผีเสื้อ","p":3500,"b":"wings","a":["#46b6ff",2],"d":"ปีกสีรุ้ง"},{"id":"jetpack","slot":"back","n":"เจ็ตแพ็ก","p":5000,"b":"jetpack","a":["#b8bec8","#e8531a"]},{"id":"surfboard","slot":"back","n":"กระดานโต้คลื่น","p":1500,"b":"surfboard","a":["#ffe14a","#2ab3d6"]}]}};
 
 // ---- 07_player.js
 // ============================================================================
@@ -7988,7 +7999,7 @@ Missions.defs.steal = {
 // ================================================================
 const SHOP_BLOCKS = { gunshop: { i: 7, j: 6, th: PI / 2 }, garage: { i: 4, j: 6, th: -PI / 2 },
   // RP buildings (built by RPWorld.buildGeometry in 07e_rpworld.js) — th: 0 street at -z, PI/2 street at -x, PI street at +z, -PI/2 street at +x
-  market: { i: 4, j: 5, th: PI / 2 }, store: { i: 5, j: 4, th: 0 }, jobs: { i: 6, j: 4, th: 0 }, craft: { i: 7, j: 5, th: -PI / 2 }, dealer: { i: 4, j: 4, th: PI / 2 }, parking: { i: 7, j: 4, th: -PI / 2 } };
+  market: { i: 4, j: 5, th: PI / 2 }, store: { i: 5, j: 4, th: 0 }, jobs: { i: 6, j: 4, th: 0 }, craft: { i: 7, j: 5, th: -PI / 2 }, dealer: { i: 4, j: 4, th: PI / 2 }, parking: { i: 7, j: 4, th: -PI / 2 }, fashion: { i: 8, j: 5, th: PI / 2 } };
 
 // local frame of a shop block: lx runs along the street frontage, lz runs from the street (negative) into the building (positive)
 class ShopFrame {
@@ -8237,8 +8248,9 @@ class RemotePlayer extends Actor {
     const H = this.human; H._rag = false; H.__allow = false; // block the local ragdoll helpers (car hits / explosions) — only the player's own death pose is shown
     const hl = Human.prototype.launch; H.launch = function (...a) { if (this.__allow) hl.apply(this, a); };
     Object.defineProperty(H, 'rag', { get() { return this._rag; }, set(v) { if (this.__allow) this._rag = v; } });
-    this.tag = document.createElement('div'); this.tag.className = 'ntag'; Net.tags.appendChild(this.tag); this.setName(this.netName);
+    this.tag = document.createElement('div'); this.tag.className = 'ntag'; Net.tags.appendChild(this.tag); this.setName(this.netName); this.setLook(info.lk);
   }
+  setLook(lk) { const key = lk ? JSON.stringify(lk) : ''; if (key === this._lk) return; this._lk = key; const H = this.human, s = lk && typeof lk.s === 'string' && FA_SKIN[lk.s] ? lk.s : null; if ((H.skin || null) !== s) H.setSkin(s); Fashion.dress(H, lk && lk.e); } // skin + wearables of another player
   setName(n) { this.netName = n; this.tag.textContent = n; }
   allow(fn) { const H = this.human; H.__allow = true; try { fn(); } finally { H.__allow = false; } }
   push(e) { const t = performance.now() / 1000; this.lastSnap = t; const b = this.buf; if (b.length && Math.hypot(e.x - b[b.length - 1][1].x, e.z - b[b.length - 1][1].z) > 35) b.length = 0; b.push([t, e]); if (b.length > 24) b.shift(); }
@@ -8354,7 +8366,7 @@ const Net = {
     if (!this.pendingEnter || !this.profile) return; const p = this.profile, P = Game.player; this.pendingEnter = false;
     Game.money = p.money; Game.bank = p.bank | 0; this.hold = 0; this.dailyDone = false; this.dailyT = 0; this.taxi = { duty: false, st: 'idle', reqs: [] }; this.fareDue = null; this.taxiHud(false); P.weapons = { fists: { mag: 0, reserve: 0 } }; for (const k in p.weapons) if (WeaponDefs[k]) P.weapons[k] = { mag: p.weapons[k][0], reserve: p.weapons[k][1] };
     P.armor = p.armor || 0; Game.packages = p.packages || 0; Game.missions = p.missions || 0; Game.kills = p.kills || 0; P.cur = P.weapons[p.cur] ? p.cur : 'fists'; P.weaponKey = P.cur; P.human.setWeapon(P.cur); P.hp = 100;
-    RP.load(p.rp); if (p.pos) { P.place(p.pos[0], p.pos[1], P.h); Cam.yaw = P.h; } RP.spawnNew();
+    RP.load(p.rp); Fashion.load(p.look); if (p.pos) { P.place(p.pos[0], p.pos[1], P.h); Cam.yaw = P.h; } RP.spawnNew();
     this.online = true; Atmos.daySec = this.server.daySec || 1200; try { $('sTime').disabled = true; } catch (e) { } this.applyWorld(this.world, true);
     this.protectT = 3; $('netinfo').classList.remove('hidden'); $('chat').classList.remove('hidden'); this.addChat({ sys: 1, m: 'ยินดีต้อนรับ ' + this.name + ' · T = แชต · กดค้าง P = รายชื่อผู้เล่น · /help' });
     Game.fadeIn = 1; startGame();
@@ -8409,8 +8421,9 @@ const Net = {
       case 'alist': AdminUI.onList(m); break;
       case 'strip': AdminUI.strip(); break;
       case 'join': this.info.set(m.p.id, m.p); break;
+      case 'look': { const i = this.info.get(m.id); if (i) i.lk = m.lk; const rp = this.players.get(m.id); if (rp) rp.setLook(m.lk); break; }
       case 'leave': this.removePlayer(m.id); this.info.delete(m.id); break;
-      case 'roster': this.roster = m.p; for (const p of m.p) { this.info.set(p.id, p); const rp = this.players.get(p.id); if (rp) { rp.ping = p.ping; rp.kills = p.k; rp.deaths = p.d; if (rp.netName !== p.name) rp.setName(p.name); } if (p.id === this.id) this.ping = p.ping; } break;
+      case 'roster': this.roster = m.p; for (const p of m.p) { this.info.set(p.id, p); const rp = this.players.get(p.id); if (rp) { rp.ping = p.ping; rp.kills = p.k; rp.deaths = p.d; if (rp.netName !== p.name) rp.setName(p.name); rp.setLook(p.lk); } if (p.id === this.id) this.ping = p.ping; } break;
       case 'world': this.applyWorld(m, false); break;
       case 'pg': this.send({ t: 'pg', n: m.n }); break;
       case 'err': {
@@ -8441,7 +8454,7 @@ const Net = {
   },
   hitCar(c, dmg) { if (c.net && c.netOwner && !c.wreck) this.send({ t: 'hitcar', v: c.netOwner, d: r2(dmg) }); },
   onDie(src) { this.send({ t: 'died', w: src && src.kind === 'remote' ? '' : 'wasted' }); },
-  profileObj() { const P = Game.player, c = P.car || P.ride; const w = {}; for (const k in P.weapons) if (k !== 'fists') w[k] = [P.weapons[k].mag | 0, P.weapons[k].reserve | 0]; return { money: Math.floor(Game.money), bank: Math.floor(Game.bank || 0), weapons: w, cur: P.cur, armor: Math.round(P.armor), packages: Game.packages | 0, missions: Game.missions | 0, kills: Game.kills | 0, pos: [r2(c ? c.x : P.x), r2(c ? c.z : P.z)], rp: RP.save() }; },
+  profileObj() { const P = Game.player, c = P.car || P.ride; const w = {}; for (const k in P.weapons) if (k !== 'fists') w[k] = [P.weapons[k].mag | 0, P.weapons[k].reserve | 0]; return { money: Math.floor(Game.money), bank: Math.floor(Game.bank || 0), weapons: w, cur: P.cur, armor: Math.round(P.armor), packages: Game.packages | 0, missions: Game.missions | 0, kills: Game.kills | 0, pos: [r2(c ? c.x : P.x), r2(c ? c.z : P.z)], rp: RP.save(), look: Fashion.save() }; },
   saveProfile(final) {
     if (!this.online || this.hold) return; // no saves while a bank operation is in flight: the server changes the stored balance itself and the answer has to land first
     this.send({ t: 'save', p: this.profileObj() });
@@ -8798,7 +8811,7 @@ const RP = {
   setWaypoint(x, z, name) { Game.waypoint = { x, z }; Game.routeT = 0; Game.notify('นำทางไป: ' + name, 'info'); Sound.click(); },
   nearestPlace(kind) { const P = Game.player; let best = null, bd = 1e12; for (const p of this.places) { if (kind && p.kind !== kind) continue; const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; best = p; } } return best; },
   // the map shows only what matters to a visitor: shops, services, the job centre, parking; work sites (farms, mine, fishing...) stay off the map
-  BLIP_KINDS: new Set(['plaza', 'market', 'store', 'jobs', 'craft', 'dealer', 'garage']),
+  BLIP_KINDS: new Set(['plaza', 'market', 'store', 'jobs', 'craft', 'dealer', 'garage', 'fashion']),
   blipList() { return this.places.filter(p => p.blip && this.BLIP_KINDS.has(p.kind)).map(p => ({ x: p.x, z: p.z, c: p.color || '#35c0a0', s: 'ic', ic: p.ic, r: 7, l: p.n })); },
   // ================================================================ menus
   invRow(it, id, right, onclick, off) { const r = hx('div', 'shopRow' + (off ? ' off' : '')); r.innerHTML = '<div class="shopTx"><b>' + escH(it.ic + ' ' + it.n) + '</b><span>' + (id || '') + '</span></div><div class="shopPr">' + (right || '') + '</div>'; if (onclick && !off) r.onclick = onclick; return r; },
@@ -9181,7 +9194,7 @@ const RPUI = {
   init() {
     this.el = $('rpm'); this.panel = $('rpPanel'); $('rpClose').onclick = () => this.hide();
     window.addEventListener('keydown', e => { if (!this.open) return; if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.code !== 'Escape') return; if (e.code === 'Escape' || e.code === (this.cfg && this.cfg.key) || (e.code === 'KeyB' && this.cfg && this.cfg.key === 'KeyB')) { e.preventDefault(); this.hide(); } });
-    this.el.addEventListener('mousedown', e => { if (e.target === this.el) this.hide(); });
+    this.el.addEventListener('mousedown', e => { if (e.target === this.el && !(this.cfg && this.cfg.stay)) this.hide(); });
   },
   show(cfg) { if (this.open) return; this.cfg = cfg; this.tab = cfg.tab || (cfg.tabs && cfg.tabs[0].id) || null; this.open = true; RP.lock = true; this.panel.className = 'rpPanel' + (cfg.cls ? ' ' + cfg.cls : ''); this.el.classList.remove('hidden'); if (document.exitPointerLock) document.exitPointerLock(); Input.free = false; Input.locked = false; document.body.style.cursor = ''; this.render(); Sound.click(); },
   hide() { if (!this.open) return; this.open = false; this.el.classList.add('hidden'); if (this.cfg && this.cfg.onClose) this.cfg.onClose(); this.cfg = null; if (Game.state === 'play') lockPointer(); },
@@ -9321,6 +9334,9 @@ const RPWorld = {
       for (const s of this.showers) { const z = RP.addZone({ x: s.x, z: s.z, r: 1.1, sx: s.sx, sz: s.sz, label: () => RP.c > 92 ? 'ตัวสะอาดแล้ว' : RP.has('soap') ? '🚿 กด B เพื่ออาบน้ำ (ใช้สบู่ 1 ก้อน)' : '🚿 ต้องมีสบู่ก่อน (ซื้อที่เคาน์เตอร์)', act: z => RP.shower(z), key: 'KeyB' }); z.act = () => RP.shower(z); }
       this.staffList.push({ F, skin: 'ff03', lx: 0, lz: -0.9, fx: 0, fz: -1 }); const p = F.W(0, -9); place('store', 'ร้านขายของทั่วไป', '🏪', p[0], p[1], 'store', { d: 'อาหาร น้ำ บัตรงาน เบ็ด สบู่ โทรศัพท์ ห้องอาบน้ำ', color: '#2fae6a' });
     }
+
+    // ================= FASHION HOUSE (block 8,5) — clothing + skin shop, see 07j_fashionshop.js =================
+    fashionBuild.call(this, { lot, place, frame, dark });
 
     // ================= JOB CENTER (block 6,4) =================
     { const F = frame('jobs'), B = new ShopBuilder(F), wall = lc('#d8dde8'), trim = lc('#1d4f91'), floor = lc('#b9bac0');
@@ -9537,7 +9553,7 @@ const RPWorld = {
   },
   // ================================================================ run-time: staff, display cars, boards
   init() {
-    const mk = s => { const [x, z] = s.F.W(s.lx, s.lz), h = s.F.heading(s.fx, s.fz); const a = new Actor('civ', { skin: AnimLib.chars && AnimLib.chars[s.skin] ? s.skin : null }); a.guard = { x, z, h }; a.keep = true; a.shopStaff = true; a.place(x, z, h); a.state = 'idle'; return a; };
+    const mk = s => { const [x, z] = s.F.W(s.lx, s.lz), h = s.F.heading(s.fx, s.fz); const a = new Actor('civ', { skin: AnimLib.chars && AnimLib.chars[s.skin] ? s.skin : null }); a.guard = { x, z, h }; a.keep = true; a.shopStaff = true; a.place(x, z, h); a.state = 'idle'; if (s.look) Fashion.dress(a.human, s.look); return a; };
     for (const s of this.staffList) { try { s.a = mk(s); } catch (e) { } }
     this.spawnDisplay(); this.drawBoard();
   },
@@ -9555,7 +9571,7 @@ const RPWorld = {
     this._bt -= dt; if (this._bt <= 0) { this._bt = 20; this.drawBoard(); }
     if (this.beam) { this.beam.material.opacity = 0.17 + Math.sin(Game.time * 2.2) * 0.05; this.ring.rotation.z += dt * 0.4; }
     this._dt -= dt; if (this._dt <= 0) { this._dt = 0.6; for (const d of this.displayDefs || []) { const c = d.car; if (!c || c.dead || c.wreck || !Cars.includes(c)) { d.dead = (d.dead || 0) + 0.6; if (d.dead > 30) { d.dead = 0; d.car = null; this.spawnDisplay(); } continue; } const a = c.anchor; if (Math.hypot(c.x - a.x, c.z - a.z) > 0.25 || Math.abs(angDiff(c.h, a.h)) > 0.05) { c.x = a.x; c.z = a.z; c.h = a.h; c.vx = c.vz = 0; c.speed = 0; c.r = 0; } }
-      for (const s of this.staffList) if (s.a && !s.a.alive) { s.t = (s.t || 0) + 0.6; if (s.t > 120) { s.t = 0; try { Actors.splice(Actors.indexOf(s.a), 1); } catch (e) { } try { const [x, z] = s.F.W(s.lx, s.lz), h = s.F.heading(s.fx, s.fz); const a = new Actor('civ', { skin: AnimLib.chars && AnimLib.chars[s.skin] ? s.skin : null }); a.guard = { x, z, h }; a.keep = true; a.shopStaff = true; a.place(x, z, h); a.state = 'idle'; s.a = a; } catch (e) { } } } }
+      for (const s of this.staffList) if (s.a && !s.a.alive) { s.t = (s.t || 0) + 0.6; if (s.t > 120) { s.t = 0; try { Actors.splice(Actors.indexOf(s.a), 1); } catch (e) { } try { const [x, z] = s.F.W(s.lx, s.lz), h = s.F.heading(s.fx, s.fz); const a = new Actor('civ', { skin: AnimLib.chars && AnimLib.chars[s.skin] ? s.skin : null }); a.guard = { x, z, h }; a.keep = true; a.shopStaff = true; a.place(x, z, h); a.state = 'idle'; if (s.look) Fashion.dress(a.human, s.look); s.a = a; } catch (e) { } } } }
   }
 };
 
@@ -10181,6 +10197,570 @@ const Voice = {
   stop() { this.live = false; this.prepId++; try { if (this.node) { this.node.disconnect(); if (this.node.port) this.node.port.onmessage = null; } } catch (e) { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.node = null; const c = this.ctx; this.ctx = null; this.out = null; if (c) { try { c.close(); } catch (e) { } } this.tx = this.rx = 0; this.micOk = null; this.setMuted(false); },
 };
 
+// ---- 07i_fashion.js
+// ================================================================
+//  FASHION — skins + wearables (hats, headphones, glasses, masks, necklaces/scarves, back items) that fit every character model.
+//  Wearables are procedural meshes parented to the animated skeleton (Head / neck_01 / spine_03). Their size comes from the character's own
+//  bind-pose geometry (a bounding box of the vertices skinned to that bone), so one catalogue entry fits CJ, the aliens and the fighters alike.
+//  The catalogue (ids, prices, builder + colours) lives in rp_data.json -> RPD.fashion, so the server can validate purchases.
+// ================================================================
+const FA = RPD.fashion;
+const FA_SKIN = {}, FA_ITEM = {}; for (const s of FA.skins) FA_SKIN[s.id] = s; for (const it of FA.items) FA_ITEM[it.id] = it;
+const FA_MOUNT = { head: 'head', ears: 'head', eyes: 'face', mouth: 'face', neck: 'neck', back: 'torso' }; // 'face' = the head box narrowed to the face (anime hair is wider than the face)
+const FA_SLOT_N = { head: 'หมวก', ears: 'หูฟัง', eyes: 'แว่นตา', mouth: 'หน้ากาก / หนวดเครา', neck: 'คอ', back: 'หลัง' };
+const FA_SLOT_IC = { head: '🧢', ears: '🎧', eyes: '🕶️', mouth: '😷', neck: '🧣', back: '🎒' };
+const FA_PI = Math.PI, FA_2PI = Math.PI * 2;
+// skins that already wear a hat / helmet / crest (head wearables are hidden on them) and per-skin head-box corrections { dy: move the box up (m), hs: scale }
+const FA_NOHAT = new Set(['woody', 'army', 'ff01', 'ff02', 'ff04', 'ff05', 'ff07', 'ff08']);
+const FA_FIT = { alien: { dy: 0, hs: 1.25 }, cj: { dy: 0.01 }, army: { dy: -0.013 }, benny: { dy: -0.016 }, cop: { dy: -0.02, hs: 1.05 }, tommy: { dy: -0.013 }, woody: { hs: 1 },
+  ff01: { dy: -0.10, hs: 0.85, fw: 0.9 }, ff02: { dy: -0.27, hs: 0.8, fw: 0.8 }, ff03: { dy: -0.115, hs: 0.78, hl: 0.07, hu: 1.1, fw: 0.85 }, ff04: { dy: -0.15, hs: 0.75, fw: 0.85 }, ff05: { dy: -0.206, hs: 0.7, fw: 0.8 },
+  ff06: { dy: -0.103, hs: 0.8, hl: 0.03, hu: 1.3, fw: 0.75 }, ff07: { dy: -0.053, fw: 0.9 }, ff08: { dy: -0.117 }, ff09: { dy: -0.10, hs: 0.85, hl: 0.02, hu: 1.25, fw: 0.8 }, ff10: { dy: -0.114, hs: 0.9, hl: 0.05, hu: 1.2, fw: 0.82 },
+  ff11: { dy: -0.07, hs: 0.8, hl: 0.095, hu: 1.25, fw: 0.7 }, ff12: { dy: -0.066, hs: 0.88, hl: 0.02, hu: 1.25, fw: 0.82 } };
+
+// ---------------------------------------------------------------- tiny mesh kit: every part is merged into <= 4 meshes (matte / metal / tinted glass / clear glass)
+const FaMat = { l: null, get() {
+  if (this.l) return this.l; const base = { vertexColors: true, side: THREE.DoubleSide };
+  return (this.l = [
+    new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.74, metalness: 0.04, envMapIntensity: 0.5 }, base)),
+    new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.26, metalness: 0.88, envMapIntensity: 1.15 }, base)),
+    new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.08, metalness: 0.35, envMapIntensity: 1.3, transparent: true, opacity: 0.74, depthWrite: false }, base)),
+    new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.05, metalness: 0.1, envMapIntensity: 1.3, transparent: true, opacity: 0.2, depthWrite: false }, base))
+  ]);
+} };
+const FA_M4 = new THREE.Matrix4(), FA_V3 = new THREE.Vector3(), FA_Q = new THREE.Quaternion(), FA_E = new THREE.Euler(), FA_S3 = new THREE.Vector3();
+class FaParts {
+  constructor() { this.b = [[], [], [], []]; }
+  // geo, colour, class (0 matte 1 metal 2 tinted glass 3 clear glass), position, euler rotation, scale
+  add(geo, color, cls, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
+    const g = geo.index ? geo.toNonIndexed() : geo; g.applyMatrix4(FA_M4.compose(FA_V3.set(x, y, z), FA_Q.setFromEuler(FA_E.set(rx, ry, rz)), FA_S3.set(sx, sy, sz)));
+    this.b[cls].push([g, lc(color)]); return this;
+  }
+  // a box stretched between two points (a, b): w wide, t thick
+  slab(a, b, w, t, color, cls = 0) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length() || 1e-4, z = d.clone().multiplyScalar(1 / len); let x = new THREE.Vector3(1, 0, 0); if (Math.abs(z.x) > 0.95) x = new THREE.Vector3(0, 1, 0);
+    const y = new THREE.Vector3().crossVectors(z, x).normalize(); x.crossVectors(y, z).normalize();
+    const g = new THREE.BoxGeometry(w, t, len); g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
+    this.b[cls].push([g.toNonIndexed(), lc(color)]); return this;
+  }
+  // merge a sub-kit into this one through a matrix (mirror = flip winding for a negative-determinant matrix)
+  merge(g, M, mirror) {
+    for (let c = 0; c < 4; c++) for (const [gg, cc] of g.b[c]) {
+      gg.applyMatrix4(M);
+      if (mirror) { const p = gg.attributes.position.array, n = gg.attributes.normal.array; for (let i = 0; i < p.length; i += 9) for (let q = 0; q < 3; q++) { let t = p[i + 3 + q]; p[i + 3 + q] = p[i + 6 + q]; p[i + 6 + q] = t; t = n[i + 3 + q]; n[i + 3 + q] = n[i + 6 + q]; n[i + 6 + q] = t; } }
+      this.b[c].push([gg, cc]);
+    }
+  }
+  build() {
+    const out = [];
+    for (let k = 0; k < 4; k++) {
+      const L = this.b[k]; if (!L.length) continue; let n = 0; for (const [g] of L) n += g.attributes.position.count;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
+      for (const [g, c] of L) { const m = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < m; i++) { C[(o + i) * 3] = c[0]; C[(o + i) * 3 + 1] = c[1]; C[(o + i) * 3 + 2] = c[2]; } o += m; g.dispose(); }
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(P, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(N, 3)); bg.setAttribute('color', new THREE.BufferAttribute(C, 3));
+      out.push([bg, k]);
+    }
+    return out; // [[geometry, class], ...] — meshes are made per wearer (the geometry is shared / cached)
+  }
+}
+const gSph = (ws = 18, hs = 12, ps = 0, pl = FA_2PI, ts = 0, tl = FA_PI) => new THREE.SphereGeometry(1, ws, hs, ps, pl, ts, tl);
+const gCyl = (rt = 1, rb = 1, h = 1, seg = 20, open = false, ts = 0, tl = FA_2PI) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open, ts, tl);
+const gBox = (w = 1, h = 1, d = 1) => new THREE.BoxGeometry(w, h, d);
+const gTor = (R, r, rs = 8, ts = 28, arc = FA_2PI) => new THREE.TorusGeometry(R, r, rs, ts, arc);
+const gCone = (r = 1, h = 1, seg = 18) => new THREE.ConeGeometry(r, h, seg);
+const gLathe = (pr, seg = 24) => new THREE.LatheGeometry(pr.map(p => new THREE.Vector2(p[0], p[1])), seg);
+const gTube = (pts, r, seg = 40, rs = 6, closed = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), closed, 'catmullrom', 0.5), seg, r, rs, closed);
+function faRR(w, h, r, hole) { // rounded rectangle shape (optionally with a hole = frame)
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2; r = Math.min(r, w / 2, h / 2);
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  if (hole) { const t = hole, hw = w - 2 * t, hh = h - 2 * t, hr = Math.max(0.0005, r - t * 0.6), p = new THREE.Path(), a = -hw / 2, b = -hh / 2; p.moveTo(a + hr, b); p.lineTo(a + hw - hr, b); p.quadraticCurveTo(a + hw, b, a + hw, b + hr); p.lineTo(a + hw, b + hh - hr); p.quadraticCurveTo(a + hw, b + hh, a + hw - hr, b + hh); p.lineTo(a + hr, b + hh); p.quadraticCurveTo(a, b + hh, a, b + hh - hr); p.lineTo(a, b + hr); p.quadraticCurveTo(a, b, a + hr, b); s.holes.push(p); }
+  return s;
+}
+function faHeart(sz) { const s = new THREE.Shape(), k = sz; s.moveTo(0, -0.9 * k); s.bezierCurveTo(-1.5 * k, 0.1 * k, -1.0 * k, 1.0 * k, 0, 0.45 * k); s.bezierCurveTo(1.0 * k, 1.0 * k, 1.5 * k, 0.1 * k, 0, -0.9 * k); return s; }
+const gExt = (shape, depth) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -depth / 2); return g; };
+
+// ---------------------------------------------------------------- wearable builders. f = fit of the anchor (head / neck / torso), a = colours from the catalogue.
+// Head coordinates: origin = centre of the head box, +y up, +z forward (nose), +x the character's left. hw / hh / hd are half-width / half-height / half-depth, u is a size unit (~1 for a normal head).
+const FaB = {
+  cap(f, P, [c1, c2, c3]) {
+    const rx = f.hw * 1.07, rz = f.hd * 1.0, yr = f.hh * 0.5, top = f.hh * 1.1, ry = top - yr;
+    P.add(gSph(24, 12, 0, FA_2PI, 0, FA_PI / 2), c1, 0, 0, yr, -f.hd * 0.04, 0, 0, 0, rx, ry, rz);
+    P.add(gCyl(1, 1, f.hh * 0.07, 28, true), c2, 0, 0, yr + f.hh * 0.01, -f.hd * 0.04, 0, 0, 0, rx * 1.005, 1, rz * 1.005);
+    P.add(gSph(10, 8), c3, 0, 0, top + 0.002, -f.hd * 0.04, 0, 0, 0, f.hw * 0.1, f.hw * 0.1, f.hw * 0.1);
+    P.add(gCyl(1, 1, f.hh * 0.035, 26, false, -1.0, 2.0), c2, 0, 0, yr - f.hh * 0.01, f.hd * 0.18, 0.13, 0, 0, f.hw * 1.0, 1, f.hd * 1.18);
+    P.add(gBox(f.hw * 0.42, f.hh * 0.12, f.hd * 0.02), c3, 0, 0, yr + f.hh * 0.22, f.hd * 0.98 - f.hd * 0.04, -0.28, 0, 0);
+  },
+  beanie(f, P, [c1, c2, c3]) {
+    const rx = f.hw * 1.07, rz = f.hd * 1.0, yr = f.hh * 0.42, top = f.hh * 1.2;
+    P.add(gSph(24, 12, 0, FA_2PI, 0, FA_PI / 2), c1, 0, 0, yr, -f.hd * 0.05, -0.08, 0, 0, rx, top - yr, rz);
+    P.add(gCyl(1, 1, f.hh * 0.26, 28, true), c2, 0, 0, yr + f.hh * 0.06, -f.hd * 0.05, -0.08, 0, 0, rx * 1.05, 1, rz * 1.05);
+    for (let k = 0; k < 14; k++) { const a = k / 14 * FA_2PI; P.add(gBox(f.hw * 0.05, f.hh * 0.26, f.hw * 0.03), c1, 0, Math.sin(a) * rx * 1.06, yr + f.hh * 0.06, -f.hd * 0.05 + Math.cos(a) * rz * 1.06, -0.08, a, 0); }
+    P.add(gSph(12, 8), c3, 0, 0, top + f.hw * 0.05, -f.hd * 0.05, 0, 0, 0, f.hw * 0.2, f.hw * 0.2, f.hw * 0.2);
+  },
+  cowboy(f, P, [c1, c2]) {
+    const R = f.hw * 1.07, yb = f.hh * 0.52, rz = f.hd / f.hw;
+    P.add(gLathe([[R * 0.98, 0], [R * 1.45, -0.002], [R * 1.95, 0.004], [R * 2.3, 0.032 * f.u + f.hh * 0.05], [R * 2.34, f.hh * 0.06 + 0.02 * f.u]], 36), c1, 0, 0, yb, 0, 0, 0, 0, 1, 1, rz);
+    P.add(gLathe([[R * 0.99, 0], [R * 0.96, f.hh * 0.55], [R * 0.82, f.hh * 0.74], [R * 0.58, f.hh * 0.8], [0.001, f.hh * 0.74]], 32), c1, 0, 0, yb, 0, 0, 0, 0, 1, 0.72, rz);
+    P.add(gCyl(1, 1, f.hh * 0.12, 32, true), c2, 0, 0, yb + f.hh * 0.08, 0, 0, 0, 0, R * 1.005, 1, R * 1.005 * rz);
+  },
+  bucket(f, P, [c1, c2]) {
+    const R = f.hw * 1.07, yb = f.hh * 0.48, rz = f.hd / f.hw;
+    P.add(gLathe([[R * 0.98, 0], [R * 1.0, f.hh * 0.45], [R * 0.9, f.hh * 0.7], [0.001, f.hh * 0.72]], 28), c1, 0, 0, yb, 0, 0, 0, 0, 1, 0.74, rz);
+    P.add(gLathe([[R * 0.99, f.hh * 0.02], [R * 1.5, -f.hh * 0.14], [R * 1.78, -f.hh * 0.28], [R * 1.74, -f.hh * 0.3]], 28), c2, 0, 0, yb, 0, 0, 0, 0, 1, 1, rz);
+    P.add(gCyl(1, 1, f.hh * 0.09, 28, true), c2, 0, 0, yb + f.hh * 0.08, 0, 0, 0, 0, R * 1.012, 1, R * 1.012 * rz);
+  },
+  fedora(f, P, [c1, c2]) {
+    const R = f.hw * 1.06, yb = f.hh * 0.52, rz = f.hd / f.hw;
+    P.add(gLathe([[R * 1.0, 0], [R * 1.5, 0.0], [R * 1.72, f.hh * 0.05]], 32), c1, 0, 0, yb, 0, 0.05, 0, 0.04, 1, 1, rz);
+    P.add(gLathe([[R * 0.99, 0], [R * 0.95, f.hh * 0.5], [R * 0.86, f.hh * 0.68], [R * 0.55, f.hh * 0.72], [0.2 * R, f.hh * 0.62], [0.001, f.hh * 0.6]], 28), c1, 0, 0, yb, 0, 0, 0, 0, 1, 0.8, rz);
+    P.add(gCyl(1, 1, f.hh * 0.14, 30, true), c2, 0, 0, yb + f.hh * 0.06, 0, 0, 0, 0, R * 1.0, 1, R * 1.0 * rz);
+  },
+  tophat(f, P, [c1, c2]) {
+    const R = f.hw * 1.0, yb = f.hh * 0.52, rz = f.hd / f.hw;
+    P.add(gCyl(1, 1, f.hh * 1.25, 30, true), c1, 0, 0, yb + f.hh * 0.62, 0, 0, 0, 0, R * 1.0, 1, R * rz);
+    P.add(gCyl(1, 1, f.hh * 0.02, 30), c1, 0, 0, yb + f.hh * 1.25, 0, 0, 0, 0, R * 1.0, 1, R * rz);
+    P.add(gCyl(1, 1, f.hh * 0.03, 36), c1, 0, 0, yb, 0, 0, 0, 0, R * 1.55, 1, R * 1.55 * rz);
+    P.add(gCyl(1, 1, f.hh * 0.22, 30, true), c2, 0, 0, yb + f.hh * 0.12, 0, 0, 0, 0, R * 1.012, 1, R * 1.012 * rz);
+  },
+  helmet(f, P, [c1, c2]) {
+    const rx = f.hw * 1.2, rz = f.hd * 1.16, yc = -f.hh * 0.02, ry = f.hh * 1.18, win = 1.0, ps = FA_PI / 2 + win, pl = FA_2PI - 2 * win;
+    P.add(gSph(30, 14, ps, pl, 0, FA_PI * 0.66), c1, 0, 0, yc, -f.hd * 0.06, 0, 0, 0, rx, ry, rz);
+    P.add(gSph(24, 8, 0, FA_2PI, 0, FA_PI * 0.3), c2, 0, 0, yc + f.hh * 0.02, -f.hd * 0.06, 0, 0, 0, rx * 1.01, ry * 1.01, rz * 1.01);
+    P.add(gSph(18, 10, FA_PI / 2 - win, win * 2, FA_PI * 0.36, FA_PI * 0.2), '#14181e', 2, 0, yc, -f.hd * 0.06, 0, 0, 0, rx * 1.02, ry * 1.02, rz * 1.04);
+    P.add(gSph(16, 6, FA_PI / 2 - win - 0.02, win * 2 + 0.04, FA_PI * 0.325, FA_PI * 0.04), '#101012', 0, 0, yc, -f.hd * 0.06, 0, 0, 0, rx * 1.025, ry * 1.025, rz * 1.045);
+  },
+  hardhat(f, P, [c1]) {
+    const rx = f.hw * 1.1, rz = f.hd * 1.05, yr = f.hh * 0.5, top = f.hh * 1.14;
+    P.add(gSph(24, 12, 0, FA_2PI, 0, FA_PI / 2), c1, 0, 0, yr, -f.hd * 0.04, 0, 0, 0, rx, top - yr, rz);
+    P.add(gCyl(1, 1, f.hh * 0.04, 30), c1, 0, 0, yr - f.hh * 0.01, -f.hd * 0.04, 0, 0, 0, rx * 1.12, 1, rz * 1.12);
+    P.add(gCyl(1, 1, f.hh * 0.035, 26, false, -1.1, 2.2), c1, 0, 0, yr - f.hh * 0.015, f.hd * 0.12, 0.1, 0, 0, f.hw * 1.2, 1, f.hd * 1.4);
+    for (const sx of [-1, 0, 1]) P.add(gBox(f.hw * 0.1, f.hh * 0.06, f.hd * 1.5), c1, 0, sx * f.hw * 0.22, top - f.hh * 0.15 - (sx ? 0.012 * f.u : 0), -f.hd * 0.04, 0, 0, sx * 0.1);
+  },
+  santa(f, P, [c1, c2]) {
+    const R = f.hw * 1.08, yb = f.hh * 0.5;
+    P.add(gCone(R, f.hh * 1.5, 24), c1, 0, 0, yb + f.hh * 0.72, -f.hd * 0.3, -0.5, 0, 0, 1, 1, f.hd / f.hw);
+    P.add(gTor(R, f.hh * 0.12, 10, 30), c2, 0, 0, yb + f.hh * 0.04, -f.hd * 0.04, FA_PI / 2, 0, 0, 1, f.hd / f.hw, 1);
+    P.add(gSph(12, 8), c2, 0, 0, yb + f.hh * 1.38, -f.hd * 1.15, 0, 0, 0, f.hw * 0.24, f.hw * 0.24, f.hw * 0.24);
+  },
+  crown(f, P, [c1, c2, c3]) {
+    const R = f.hw * 0.98, yb = f.hh * 0.52, h = f.hh * 0.34, rz = f.hd / f.hw;
+    P.add(gCyl(1, 0.96, h, 28, true), c1, 1, 0, yb + h / 2, 0, 0, 0, 0, R, 1, R * rz);
+    P.add(gTor(1, 0.04, 6, 28), c1, 1, 0, yb + 0.01, 0, FA_PI / 2, 0, 0, R, R * rz, 1);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * FA_2PI; P.add(gCone(R * 0.2, h * 1.25, 4), c1, 1, Math.sin(a) * R, yb + h + h * 0.4, Math.cos(a) * R * rz, 0, a, 0); P.add(gSph(8, 6), k % 2 ? c3 : c2, 0, Math.sin(a) * R, yb + h + h * 1.0, Math.cos(a) * R * rz, 0, 0, 0, R * 0.075, R * 0.075, R * 0.075); P.add(gSph(8, 6), k % 2 ? c2 : c3, 0, Math.sin(a + 0.52) * R * 1.0, yb + h * 0.5, Math.cos(a + 0.52) * R * rz * 1.0, 0, 0, 0, R * 0.09, R * 0.09, R * 0.09); }
+  },
+  ngop(f, P, [c1, c2]) {
+    const R = f.hw * 2.15, yb = f.hh * 0.5, rz = f.hd / f.hw;
+    P.add(gLathe([[R, 0], [R * 0.78, f.hh * 0.2], [R * 0.45, f.hh * 0.42], [R * 0.2, f.hh * 0.58], [0.001, f.hh * 0.78]], 36), c1, 0, 0, yb, 0, 0, 0, 0, 1, 1, rz * 0.98);
+    for (let k = 1; k <= 5; k++) { const t = k / 6; P.add(gTor(R * (1 - t * 0.9), f.hw * 0.012, 4, 36), c2, 0, 0, yb + f.hh * 0.78 * t * 0.97, 0, FA_PI / 2, 0, 0, 1, rz * 0.98, 1); }
+    P.add(gTor(f.hw * 1.08, f.hw * 0.025, 5, 24), c2, 0, 0, yb + f.hh * 0.02, 0, FA_PI / 2, 0, 0, 1, rz, 1);
+  },
+  beret(f, P, [c1]) {
+    const R = f.hw * 1.32;
+    P.add(gSph(24, 10), c1, 0, f.hw * 0.12, f.hh * 0.98, -f.hd * 0.02, 0.0, 0, -0.22, R, f.hh * 0.34, R * f.hd / f.hw * 1.0);
+    P.add(gCyl(1, 1, f.hh * 0.06, 28, true), c1, 0, 0, f.hh * 0.72, 0, 0, 0, 0, f.hw * 1.05, 1, f.hd * 1.0);
+    P.add(gCyl(0.08, 0.1, f.hh * 0.1, 8), c1, 0, f.hw * 0.2, f.hh * 1.3, -f.hd * 0.02, 0, 0, -0.22);
+  },
+  catears(f, P, [c1, c2]) {
+    const R = f.hw * 1.1;
+    P.add(gTor(R, f.hw * 0.045, 6, 28, FA_PI), c1, 0, 0, f.hh * 0.45, -f.hd * 0.02, 0, 0, 0, 1, (f.hh * 0.98 - f.hh * 0.45) / R, f.hd / f.hw);
+    for (const s of [-1, 1]) {
+      P.add(gCone(f.hw * 0.36, f.hh * 0.55, 3), c1, 0, s * f.hw * 0.64, f.hh * 1.2, -f.hd * 0.1, 0, 0.0, -s * 0.28, 1, 1, 0.45);
+      P.add(gCone(f.hw * 0.24, f.hh * 0.4, 3), c2, 0, s * f.hw * 0.64, f.hh * 1.16, -f.hd * 0.1 + f.hd * 0.05, 0, 0.0, -s * 0.28, 1, 1, 0.3);
+    }
+  },
+  headband(f, P, [c1]) {
+    const y = f.hh * 0.62, rz = f.hd * 1.02;
+    P.add(gCyl(1, 1, f.hh * 0.16, 30, true), c1, 0, 0, y, -f.hd * 0.03, -0.1, 0, 0, f.hw * 1.05, 1, rz);
+    P.add(gSph(8, 6), c1, 0, 0, y - f.hh * 0.03, -f.hd * 1.0, 0, 0, 0, f.hw * 0.12, f.hw * 0.12, f.hw * 0.12);
+    P.add(gBox(f.hw * 0.09, f.hh * 0.45, f.hw * 0.02), c1, 0, f.hw * 0.08, y - f.hh * 0.26, -f.hd * 1.02, 0, 0, -0.18);
+    P.add(gBox(f.hw * 0.09, f.hh * 0.38, f.hw * 0.02), c1, 0, -f.hw * 0.08, y - f.hh * 0.22, -f.hd * 1.02, 0, 0, 0.22);
+  },
+  phones(f, P, [c1, c2, glow]) {
+    const R = f.hw * 1.13, y0 = f.hh * 0.28, ec = -f.hh * 0.02, ez = -f.hd * 0.04, cr = f.hh * 0.34;
+    P.add(gTor(R, f.hw * 0.05, 6, 30, FA_PI), c1, 0, 0, y0, ez, 0, 0, 0, 1, (f.hh * 1.08 - y0) / R, f.hd * 0.9 / f.hw);
+    for (const s of [-1, 1]) {
+      P.add(gBox(f.hw * 0.05, y0 - ec + f.hh * 0.1, f.hw * 0.07), c1, 0, s * R, (y0 + ec) / 2 + f.hh * 0.05, ez);
+      P.add(gCyl(1, 1, f.hw * 0.26, 20), c1, 0, s * (R + f.hw * 0.02), ec, ez, 0, 0, FA_PI / 2, cr, 1, cr * 0.92);
+      P.add(gCyl(1, 1, f.hw * 0.1, 20), c2, 0, s * (R - f.hw * 0.1), ec, ez, 0, 0, FA_PI / 2, cr * 0.84, 1, cr * 0.76);
+      if (glow) P.add(gTor(cr * 0.6, f.hw * 0.025, 5, 22), c2, 1, s * (R + f.hw * 0.17), ec, ez, 0, FA_PI / 2, 0);
+    }
+    if (glow) { P.add(gTube([[R + f.hw * 0.1, ec - cr * 0.4, ez + f.hd * 0.1], [R * 0.9, ec - f.hh * 0.45, f.hd * 0.55], [R * 0.3, -f.hh * 0.56, f.hd * 0.86]], f.hw * 0.018, 12, 5), c1, 0); P.add(gSph(8, 6), c2, 1, R * 0.25, -f.hh * 0.56, f.hd * 0.88, 0, 0, 0, f.hw * 0.06, f.hw * 0.06, f.hw * 0.06); }
+  },
+  // ---- eyewear: lens centres sit at (+-0.46 hw, eye y, face z)
+  roundg(f, P, [fr, ln, kind]) {
+    const ey = f.hh * 0.27, fz = f.hd * 0.86, lx = f.hw * 0.46, r = f.hw * 0.3, th = kind === 3 ? 0.055 : 0.085;
+    for (const s of [-1, 1]) {
+      P.add(gTor(r, r * th, 6, 26), fr, 1, s * lx, ey, fz); P.add(gCyl(1, 1, f.hw * 0.015, 22), ln, kind, s * lx, ey, fz, FA_PI / 2, 0, 0, r, 1, r);
+      P.slab([s * (lx + r), ey, fz], [s * f.hw * 0.97, ey, fz - f.hd * 0.9], f.hw * 0.035, f.hw * 0.035, fr, 1);
+    }
+    P.add(gTor(lx - r + f.hw * 0.02, r * 0.06, 5, 12, FA_PI), fr, 1, 0, ey + r * 0.12, fz, 0, 0, 0, 1, 0.55, 1);
+  },
+  aviator(f, P, [fr, ln, kind]) {
+    const ey = f.hh * 0.25, fz = f.hd * 0.86, lx = f.hw * 0.46, r = f.hw * 0.33;
+    for (const s of [-1, 1]) {
+      P.add(gTor(r, r * 0.07, 6, 28), fr, 1, s * lx, ey, fz, 0, 0, 0, 1.12, 1.0, 1); P.add(gCyl(1, 1, f.hw * 0.015, 24), ln, kind, s * lx, ey, fz, FA_PI / 2, 0, 0, r * 1.12, 1, r);
+      P.slab([s * (lx + r * 1.12), ey + r * 0.35, fz], [s * f.hw * 0.97, ey + r * 0.35, fz - f.hd * 0.9], f.hw * 0.03, f.hw * 0.03, fr, 1);
+    }
+    P.slab([-f.hw * 0.1, ey + r * 0.5, fz], [f.hw * 0.1, ey + r * 0.5, fz], f.hw * 0.025, f.hw * 0.025, fr, 1); P.slab([-f.hw * 0.08, ey + r * 0.1, fz], [f.hw * 0.08, ey + r * 0.1, fz], f.hw * 0.025, f.hw * 0.025, fr, 1);
+  },
+  wayfarer(f, P, [fr, ln, kind]) {
+    const ey = f.hh * 0.27, fz = f.hd * 0.86, lx = f.hw * 0.47, w = f.hw * 0.66, h = f.hw * 0.46, t = f.hw * (kind === 3 ? 0.04 : 0.075), dp = f.hw * 0.07;
+    for (const s of [-1, 1]) {
+      P.add(gExt(faRR(w, h, h * 0.28, t), dp), fr, 0, s * lx, ey, fz, 0, 0, 0); P.add(gExt(faRR(w - 2 * t, h - 2 * t, h * 0.2), f.hw * 0.014), ln, kind, s * lx, ey, fz);
+      P.slab([s * (lx + w / 2), ey + h * 0.18, fz], [s * f.hw * 0.97, ey + h * 0.18, fz - f.hd * 0.9], f.hw * 0.05, f.hw * 0.06, fr, 0);
+    }
+    P.add(gBox(lx * 2 - w + t * 1.2, t * 1.1, dp), fr, 0, 0, ey + h * 0.28, fz);
+  },
+  visor(f, P, [fr, ln]) {
+    const ey = f.hh * 0.27, hgt = f.hh * 0.34, rx = f.hw * 1.04, rz = f.hd * 0.96, ar = 1.2;
+    P.add(gCyl(1, 1, hgt, 30, true, -ar, ar * 2), ln, 2, 0, ey, -f.hd * 0.04, 0, 0, 0, rx, 1, rz);
+    P.add(gCyl(1, 1, hgt * 0.07, 30, true, -ar, ar * 2), fr, 1, 0, ey + hgt / 2, -f.hd * 0.04, 0, 0, 0, rx * 1.01, 1, rz * 1.01); P.add(gCyl(1, 1, hgt * 0.07, 30, true, -ar, ar * 2), fr, 1, 0, ey - hgt / 2, -f.hd * 0.04, 0, 0, 0, rx * 1.01, 1, rz * 1.01);
+    for (const s of [-1, 1]) { P.add(gBox(f.hw * 0.05, hgt * 1.1, f.hd * 0.3), fr, 1, s * rx * Math.sin(ar), ey, -f.hd * 0.04 + rz * Math.cos(ar) * 0.9, 0, -s * 0.3, 0); P.slab([s * rx * Math.sin(ar), ey, -f.hd * 0.04 + rz * Math.cos(ar) * 0.6], [s * f.hw * 0.98, ey, -f.hd * 0.55], f.hw * 0.05, f.hw * 0.05, fr, 1); }
+  },
+  eyepatch(f, P, [c]) {
+    const ey = f.hh * 0.27, fz = f.hd * 0.84, lx = -f.hw * 0.46;
+    P.add(gSph(14, 10), c, 0, lx, ey, fz, 0, 0, 0, f.hw * 0.3, f.hw * 0.34, f.hw * 0.06);
+    P.add(gCyl(1, 1, f.hh * 0.05, 28, true), c, 0, 0, ey + f.hh * 0.02, -f.hd * 0.04, 0.05, 0, 0.0, f.hw * 1.02, 1, f.hd * 0.99);
+    P.slab([lx + f.hw * 0.3, ey + f.hw * 0.1, fz - f.hd * 0.01], [f.hw * 0.55, ey + f.hh * 0.28, fz - f.hd * 0.1], f.hw * 0.04, f.hw * 0.02, c, 0);
+  },
+  heart(f, P, [fr, ln]) {
+    const ey = f.hh * 0.27, fz = f.hd * 0.88, lx = f.hw * 0.46, k = f.hw * 0.26;
+    for (const s of [-1, 1]) {
+      P.add(gExt(faHeart(k), f.hw * 0.07), fr, 0, s * lx, ey, fz); P.add(gExt(faHeart(k * 0.78), f.hw * 0.02), ln, 2, s * lx, ey + k * 0.04, fz + f.hw * 0.028);
+      P.slab([s * (lx + k * 1.3), ey + k * 0.2, fz], [s * f.hw * 0.97, ey + k * 0.2, fz - f.hd * 0.9], f.hw * 0.04, f.hw * 0.04, fr, 0);
+    }
+    P.slab([-f.hw * 0.18, ey + k * 0.3, fz], [f.hw * 0.18, ey + k * 0.3, fz], f.hw * 0.04, f.hw * 0.04, fr, 0);
+  },
+  // ---- face
+  mask(f, P, [c]) {
+    const cy = -f.hh * 0.22, ry = f.hh * 0.62, rx = f.hw * 1.04, rz = f.hd * 1.08, az = 1.18;
+    P.add(gSph(26, 14, FA_PI / 2 - az, az * 2, 0.85, 1.75), c, 0, 0, cy, -f.hd * 0.03, 0, 0, 0, rx, ry, rz);
+    for (const s of [-1, 1]) { P.slab([s * rx * 0.9, cy + ry * 0.2, f.hd * 0.35], [s * f.hw * 0.99, f.hh * 0.02, -f.hd * 0.25], f.hw * 0.02, f.hw * 0.02, '#e8e8ec', 0); P.slab([s * rx * 0.86, cy - ry * 0.35, f.hd * 0.3], [s * f.hw * 0.98, f.hh * 0.02, -f.hd * 0.25], f.hw * 0.02, f.hw * 0.02, '#e8e8ec', 0); }
+    P.add(gBox(f.hw * 0.55, f.hh * 0.025, f.hd * 0.1), '#c9ced6', 0, 0, cy + ry * 0.62, f.hd * 0.9, -0.55, 0, 0);
+  },
+  bandana(f, P, [c1, c2]) {
+    const cy = -f.hh * 0.18, ry = f.hh * 0.66, rx = f.hw * 1.05, rz = f.hd * 1.08, az = 1.3;
+    P.add(gSph(26, 14, FA_PI / 2 - az, az * 2, 0.78, 1.75), c1, 0, 0, cy, -f.hd * 0.03, 0, 0, 0, rx, ry, rz);
+    P.add(gCyl(1, 1, f.hh * 0.12, 30, true), c1, 0, 0, f.hh * 0.0, -f.hd * 0.04, 0.03, 0, 0, f.hw * 1.03, 1, f.hd * 1.0);
+    P.add(gSph(10, 8), c1, 0, 0, f.hh * 0.0, -f.hd * 1.02, 0, 0, 0, f.hw * 0.14, f.hw * 0.14, f.hw * 0.14);
+    P.add(gBox(f.hw * 0.14, f.hh * 0.42, f.hw * 0.02), c1, 0, f.hw * 0.07, -f.hh * 0.22, -f.hd * 1.04, 0, 0, -0.15); P.add(gBox(f.hw * 0.14, f.hh * 0.34, f.hw * 0.02), c1, 0, -f.hw * 0.07, -f.hh * 0.18, -f.hd * 1.04, 0, 0, 0.2);
+    for (let k = 0; k < 9; k++) { const a = -0.85 + k * 0.21, yy = cy - ry * 0.25 + ry * (0.35 + (k % 3) * 0.22) * (k % 2 ? 0.6 : 0.2) + ry * 0.08; P.add(gSph(6, 4), c2, 0, Math.sin(a) * rx * 1.04, yy, -f.hd * 0.03 + Math.cos(a) * rz * 1.04 * 0.93, 0, 0, 0, f.hw * 0.035, f.hw * 0.035, f.hw * 0.02); }
+  },
+  stache(f, P, [c, kind]) {
+    const y = -f.hh * 0.25, z = f.hd * 0.88;
+    for (const s of [-1, 1]) {
+      P.add(gSph(10, 8), c, 0, s * f.hw * 0.2, y, z, 0, 0, -s * (kind ? 0.2 : 0.38), f.hw * 0.27, f.hh * 0.075, f.hd * 0.11);
+      if (kind) { P.add(gSph(8, 6), c, 0, s * f.hw * 0.46, y + f.hh * 0.03, z - f.hd * 0.07, 0, 0, 0, f.hw * 0.07, f.hh * 0.06, f.hd * 0.06); P.add(gSph(8, 6), c, 0, s * f.hw * 0.52, y + f.hh * 0.085, z - f.hd * 0.12, 0, 0, 0, f.hw * 0.045, f.hh * 0.05, f.hd * 0.04); }
+    }
+    P.add(gSph(8, 6), c, 0, 0, y + f.hh * 0.015, z + f.hd * 0.005, 0, 0, 0, f.hw * 0.12, f.hh * 0.06, f.hd * 0.07);
+  },
+  beard(f, P, [c, goat]) {
+    if (goat) { P.add(gSph(12, 10), c, 0, 0, -f.hh * 0.86, f.hd * 0.74, -0.35, 0, 0, f.hw * 0.27, f.hh * 0.21, f.hd * 0.2); P.add(gSph(8, 6), c, 0, 0, -f.hh * 0.38, f.hd * 0.9, 0, 0, 0, f.hw * 0.14, f.hh * 0.035, f.hd * 0.08); return; }
+    P.add(gSph(24, 12, FA_PI / 2 - 1.75, 3.5, 1.65, 1.35), c, 0, 0, -f.hh * 0.3, -f.hd * 0.02, 0, 0, 0, f.hw * 1.05, f.hh * 0.72, f.hd * 1.0);
+    P.add(gSph(10, 8), c, 0, 0, -f.hh * 0.9, f.hd * 0.55, -0.3, 0, 0, f.hw * 0.5, f.hh * 0.22, f.hd * 0.34);
+    for (const s of [-1, 1]) P.add(gSph(8, 6), c, 0, s * f.hw * 0.22, -f.hh * 0.32, f.hd * 0.93, 0, 0, -s * 0.3, f.hw * 0.26, f.hh * 0.06, f.hd * 0.08);
+  },
+  // ---- neck (origin: neck-box centre; f.nw f.nh f.nd = half sizes, f.cf = chest front z, f.cd = how far the chest top is below)
+  scarf(f, P, [c1, c2]) {
+    const R = Math.max(f.nw, f.nd) * 1.2, rz = f.nd / f.nw * 1.0;
+    P.add(gTor(R, R * 0.34, 10, 30), c1, 0, 0, -f.nh * 0.15, -f.nd * 0.05, FA_PI / 2, 0, 0, 1, Math.max(0.9, rz * 1.12), 1.0);
+    P.add(gTor(R * 1.04, R * 0.3, 10, 30), c1, 0, 0, f.nh * 0.35, -f.nd * 0.05, FA_PI / 2, 0, 0, 1, Math.max(0.9, rz * 1.08), 1.0);
+    P.add(gSph(10, 8), c1, 0, f.nw * 0.55, -f.nh * 0.3, f.nd * 1.25, 0, 0, 0, R * 0.42, R * 0.36, R * 0.3);
+    const z0 = f.nd * 1.3, z1 = f.cf + 0.012, y0 = -f.nh * 0.3, y1 = y0 - 0.3;
+    P.slab([f.nw * 0.55, y0, z0], [f.nw * 0.7, y1, z1], R * 0.62, 0.016, c1, 0); P.slab([f.nw * 0.3, y0 + 0.02, z0 + 0.01], [f.nw * 0.2, y1 + 0.07, z1 + 0.008], R * 0.58, 0.016, c1, 0);
+    for (const t of [0.55, 0.7, 0.85]) { P.slab([f.nw * (0.55 + 0.15 * t), y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + 0.001], [f.nw * (0.55 + 0.15 * t), y0 + (y1 - y0) * t - 0.02, z0 + (z1 - z0) * t + 0.001], R * 0.63, 0.018, c2, 0); }
+  },
+  chain(f, P, [c, kind]) {
+    const rz = f.nd * 1.1, L = f.cd * 0.62, th = kind === 1 ? 0.011 : 0.0055;
+    const sz = y => f.nd * 1.15 + (f.cf - f.nd * 1.15) * Math.min(1, Math.max(0, -y / f.cd)) + 0.008;
+    const pts = [[0, -f.nh * 0.35, -rz], [f.nw * 1.12, -f.nh * 0.4, -rz * 0.2], [f.nw * 1.0, -f.nh * 0.55 - L * 0.12, sz(-f.nh * 0.55 - L * 0.12) * 0.6], [f.nw * 0.52, -f.nh * 0.55 - L * 0.6, sz(-f.nh * 0.55 - L * 0.6)], [0, -f.nh * 0.55 - L, sz(-f.nh * 0.55 - L)], [-f.nw * 0.52, -f.nh * 0.55 - L * 0.6, sz(-f.nh * 0.55 - L * 0.6)], [-f.nw * 1.0, -f.nh * 0.55 - L * 0.12, sz(-f.nh * 0.55 - L * 0.12) * 0.6], [-f.nw * 1.12, -f.nh * 0.4, -rz * 0.2]];
+    P.add(gTube(pts, th, 56, 6, true), c, 1);
+    if (kind === 1) { const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), true, 'catmullrom', 0.5); for (let k = 0; k < 44; k++) { const p = cv.getPointAt(k / 44), t = cv.getTangentAt(k / 44); const ang = Math.atan2(t.x, t.z); P.add(gTor(0.012, 0.004, 4, 8), c, 1, p.x, p.y, p.z, k % 2 ? FA_PI / 2 : 0, ang, 0); } }
+    if (kind === 2) { const yy = -f.nh * 0.55 - L, zz = sz(yy) + 0.012; P.add(gBox(0.012, 0.085, 0.01), c, 1, 0, yy - 0.05, zz); P.add(gBox(0.052, 0.012, 0.01), c, 1, 0, yy - 0.03, zz); }
+  },
+  pearl(f, P, [c]) {
+    const rz = f.nd * 1.12, L = f.cd * 0.4, sz = y => f.nd * 1.12 + (f.cf - f.nd * 1.12) * Math.min(1, Math.max(0, -y / f.cd)) + 0.01;
+    const pts = [[0, -f.nh * 0.35, -rz], [f.nw * 1.14, -f.nh * 0.42, -rz * 0.15], [f.nw * 0.98, -f.nh * 0.6 - L * 0.2, sz(-f.nh * 0.6 - L * 0.2) * 0.6], [f.nw * 0.5, -f.nh * 0.6 - L * 0.75, sz(-f.nh * 0.6 - L * 0.75)], [0, -f.nh * 0.6 - L, sz(-f.nh * 0.6 - L)], [-f.nw * 0.5, -f.nh * 0.6 - L * 0.75, sz(-f.nh * 0.6 - L * 0.75)], [-f.nw * 0.98, -f.nh * 0.6 - L * 0.2, sz(-f.nh * 0.6 - L * 0.2) * 0.6], [-f.nw * 1.14, -f.nh * 0.42, -rz * 0.15]];
+    const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), true, 'catmullrom', 0.5), n = 46; for (let k = 0; k < n; k++) { const p = cv.getPointAt(k / n); P.add(gSph(8, 6), c, 1, p.x, p.y, p.z, 0, 0, 0, 0.0105, 0.0105, 0.0105); }
+    P.add(gTube(pts, 0.002, 40, 4, true), '#cfc6b0', 0);
+  },
+  bowtie(f, P, [c]) {
+    const z = f.nd * 1.12, y = -f.nh * 0.4;
+    P.add(gSph(10, 8), c, 0, 0, y, z, 0, 0, 0, 0.018, 0.02, 0.016);
+    for (const s of [-1, 1]) { P.add(gCone(0.05, 0.07, 3), c, 0, s * 0.045, y, z - 0.004, 0, 0, -s * FA_PI / 2, 1, 1, 0.45); }
+    P.add(gTor(Math.max(f.nw, f.nd) * 1.12, 0.008, 5, 26), '#f4f4f4', 0, 0, y + 0.02, -f.nd * 0.05, FA_PI / 2, 0, 0, 1, f.nd / f.nw * 1.1, 1);
+  },
+  tie(f, P, [c]) {
+    const z0 = f.nd * 1.1, y0 = -f.nh * 0.42, L = f.cd * 0.62 + 0.18, z1 = f.cf + 0.012, tilt = Math.atan2(z1 - z0, L);
+    P.add(gTor(Math.max(f.nw, f.nd) * 1.14, 0.009, 5, 26), '#f1f1f1', 0, 0, y0 + 0.025, -f.nd * 0.05, FA_PI / 2, 0, 0, 1, f.nd / f.nw * 1.1, 1);
+    P.add(gCone(0.026, 0.045, 4), c, 0, 0, y0 - 0.018, z0 + 0.004, 0, FA_PI / 4, 0, 1, 1, 0.7); P.add(gSph(8, 6), c, 0, 0, y0 + 0.008, z0 + 0.004, 0, 0, 0, 0.028, 0.022, 0.022);
+    P.slab([0, y0 - 0.035, z0 + 0.012], [0, y0 - L, z1 + 0.002], 0.04, 0.01, c, 0); P.add(gCone(0.03, 0.09, 4), c, 0, 0, y0 - L - 0.03, z1 + 0.004, -tilt, FA_PI / 4, 0, 1.15, -1, 0.35);
+  },
+  lei(f, P, [c1, c2, c3, c4]) {
+    const rz = f.nd * 1.2, L = f.cd * 0.95, sz = y => f.nd * 1.15 + (f.cf - f.nd * 1.15) * Math.min(1, Math.max(0, -y / f.cd)) + 0.014;
+    const pts = [[0, -f.nh * 0.3, -rz], [f.nw * 1.25, -f.nh * 0.38, -rz * 0.2], [f.nw * 1.1, -f.nh * 0.5 - L * 0.2, sz(-f.nh * 0.5 - L * 0.2) * 0.65], [f.nw * 0.6, -f.nh * 0.5 - L * 0.75, sz(-f.nh * 0.5 - L * 0.75)], [0, -f.nh * 0.5 - L, sz(-f.nh * 0.5 - L)], [-f.nw * 0.6, -f.nh * 0.5 - L * 0.75, sz(-f.nh * 0.5 - L * 0.75)], [-f.nw * 1.1, -f.nh * 0.5 - L * 0.2, sz(-f.nh * 0.5 - L * 0.2) * 0.65], [-f.nw * 1.25, -f.nh * 0.38, -rz * 0.2]];
+    P.add(gTube(pts, 0.006, 56, 5, true), '#2f8a3a', 0);
+    const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), true, 'catmullrom', 0.5), n = 34, cs = [c1, c2, c3, c4]; for (let k = 0; k < n; k++) { const p = cv.getPointAt(k / n); P.add(gSph(7, 5), cs[k % 4], 0, p.x, p.y, p.z, 0, 0, 0, 0.026, 0.026, 0.017); P.add(gSph(5, 4), '#f4d03a', 0, p.x, p.y, p.z + 0.011, 0, 0, 0, 0.008, 0.008, 0.008); }
+  },
+  // ---- back (origin: torso-box centre; f.tw = half width, f.ty = top of the torso box, f.tb = back surface z (negative), f.tf = chest front z)
+  backpack(f, P, [c1, c2, kind]) {
+    const k = kind === 1 ? 1.25 : kind === 2 ? 1.05 : 1, w = Math.min(0.4, f.tw * 1.55) * k, h = (kind === 1 ? 0.6 : 0.44) * (kind === 2 ? 0.95 : 1), d = (kind === 1 ? 0.22 : 0.17), zc = f.tb - d / 2 + 0.012, yc = f.ty - h / 2 - 0.02;
+    P.add(gBox(w, h, d), c1, 0, 0, yc, zc); P.add(gCyl(1, 1, w, 20, false, 0, FA_PI), c1, 0, 0, yc + h / 2, zc, 0, 0, FA_PI / 2, d / 2, 1, d / 2);
+    P.add(gBox(w * 0.78, h * 0.4, d * 0.4), c2, 0, 0, yc - h * 0.22, zc - d * 0.65); P.add(gBox(w * 0.84, h * 0.07, d * 1.04), c2, 0, 0, yc + h * 0.18, zc);
+    if (kind === 1) { P.add(gCyl(0.05, 0.05, w * 0.9, 12), '#3a3a40', 0, 0, yc - h / 2 - 0.05, zc, 0, 0, FA_PI / 2); P.add(gBox(w * 0.3, h * 0.2, d * 0.45), c2, 0, w * 0.62, yc - h * 0.15, zc); P.add(gBox(w * 0.3, h * 0.2, d * 0.45), c2, 0, -w * 0.62, yc - h * 0.15, zc); }
+    if (kind === 2) { for (const s of [-1, 1]) P.add(gBox(w * 0.22, h * 0.26, d * 0.5), c2, 0, s * w * 0.6, yc - h * 0.05, zc); P.add(gBox(w * 0.16, h * 0.34, d * 0.35), c2, 0, 0, yc - h * 0.05, zc - d * 0.7); }
+    for (const s of [-1, 1]) { const sx = s * Math.min(f.tw * 0.52, w * 0.36), sy = f.ty - 0.015; P.slab([sx, yc + h * 0.3, f.tb + 0.004], [sx, sy + 0.01, f.tb * 0.62], 0.05, 0.012, c2, 0); P.slab([sx, sy + 0.01, f.tb * 0.62], [sx * 0.97, sy + 0.012, f.tf * 0.35], 0.05, 0.012, c2, 0); P.slab([sx * 0.97, sy + 0.012, f.tf * 0.35], [sx * 0.9, sy - 0.2, f.tf + 0.012], 0.05, 0.012, c2, 0); P.slab([sx * 0.9, sy - 0.2, f.tf + 0.012], [sx * 1.05, sy - 0.3, f.tf * 0.2], 0.05, 0.012, c2, 0); }
+  },
+  guitar(f, P, [c, kind]) {
+    const zc = f.tb - 0.055, g = new FaParts(); const body = kind ? '#c4202a' : c, dark = '#241a14';
+    g.add(gSph(18, 12), body, 0, 0, -0.11, 0, 0, 0, 0, 0.16, 0.19, kind ? 0.035 : 0.065); g.add(gSph(18, 12), body, 0, 0, 0.065, 0, 0, 0, 0, 0.12, 0.14, kind ? 0.035 : 0.065);
+    if (kind) { g.add(gSph(10, 8), '#14141a', 0, 0.06, 0.11, 0.04, 0, 0, 0, 0.1, 0.04, 0.01); g.add(gBox(0.1, 0.02, 0.014), '#cfd5dc', 1, 0, -0.1, 0.042); g.add(gBox(0.1, 0.02, 0.014), '#cfd5dc', 1, 0, -0.02, 0.042); } else g.add(gCyl(1, 1, 0.008, 18), dark, 0, 0, -0.03, -0.068, FA_PI / 2, 0, 0, 0.05, 1, 0.05);
+    g.add(gBox(0.045, 0.64, 0.03), '#5a3a22', 0, 0, 0.48, 0); g.add(gBox(0.06, 0.12, 0.028), dark, 0, 0, 0.84, 0);
+    for (let k = 0; k < 6; k++) g.add(gBox(0.045, 0.004, 0.004), '#cfd5dc', 1, 0, 0.18 + k * 0.1, 0.017);
+    P.merge(g, new THREE.Matrix4().compose(new THREE.Vector3(0.02, f.ty - 0.32, zc), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.62)), new THREE.Vector3(1, 1, 1)), false);
+    P.slab([-0.14, f.ty - 0.02, f.tb * 0.9], [0.2, f.ty - 0.4, f.tf * 0.95], 0.04, 0.01, '#2a2a30', 0);
+  },
+  wings(f, P, [c, kind]) {
+    const zc = f.tb - 0.02, y0 = f.ty - 0.14;
+    for (const s of [-1, 1]) {
+      const g = new FaParts();
+      if (kind === 0) { // feathers
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 7 - r; k++) { const a = 0.15 + k * 0.17 + r * 0.04, len = 0.55 - k * 0.025 - r * 0.07 + 0.08; g.add(gSph(8, 6), r === 2 ? '#e8ecf8' : c, 0, Math.cos(a) * len * 0.5 + 0.03, Math.sin(a) * len * 0.5 + 0.02 - r * 0.012, -r * 0.012, 0, 0, a, len / 2, 0.052 - r * 0.004, 0.012); }
+        g.add(gBox(0.5, 0.035, 0.03), '#e8ecf8', 0, 0.27, 0.16, 0.0, 0, 0, 0.48);
+      } else if (kind === 1) { // bat wing
+        const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0.2, 0.55); sh.lineTo(0.62, 0.6); sh.quadraticCurveTo(0.5, 0.45, 0.62, 0.28); sh.quadraticCurveTo(0.46, 0.28, 0.5, 0.05); sh.quadraticCurveTo(0.32, 0.12, 0.3, -0.12); sh.quadraticCurveTo(0.16, 0.02, 0, -0.1);
+        g.add(gExt(sh, 0.01), c, 0); g.slab([0, 0, 0], [0.2, 0.55, 0], 0.03, 0.025, '#3a0a10', 0); g.slab([0.2, 0.55, 0], [0.62, 0.6, 0], 0.022, 0.02, '#3a0a10', 0); g.slab([0.1, 0.1, 0], [0.62, 0.6, 0], 0.016, 0.016, '#3a0a10', 0); g.slab([0.14, 0.05, 0], [0.5, 0.05, 0], 0.014, 0.014, '#3a0a10', 0);
+      } else { // butterfly
+        g.add(gSph(14, 10), '#46b6ff', 0, 0.3, 0.3, 0, 0, 0, 0.6, 0.3, 0.26, 0.008); g.add(gSph(14, 10), '#ff62b8', 0, 0.2, -0.12, 0, 0, 0, -0.5, 0.2, 0.17, 0.008);
+        g.add(gSph(10, 8), '#ffe14a', 0, 0.36, 0.38, 0.006, 0, 0, 0, 0.07, 0.07, 0.006); g.add(gSph(10, 8), '#ffffff', 0, 0.2, -0.14, 0.006, 0, 0, 0, 0.05, 0.05, 0.006); g.add(gSph(10, 8), '#7ae3a0', 0, 0.2, 0.16, 0.006, 0, 0, 0, 0.05, 0.05, 0.006);
+      }
+      P.merge(g, new THREE.Matrix4().compose(new THREE.Vector3(s * 0.05, y0, zc), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s * 0.5, 0, 'YXZ')), new THREE.Vector3(s, 1, 1)), s < 0);
+    }
+  },
+  jetpack(f, P, [c1, c2]) {
+    const zc = f.tb - 0.1, yc = f.ty - 0.3;
+    for (const s of [-1, 1]) { P.add(gCyl(0.075, 0.075, 0.46, 18), c1, 1, s * 0.1, yc, zc); P.add(gSph(14, 8, 0, FA_2PI, 0, FA_PI / 2), c1, 1, s * 0.1, yc + 0.23, zc, 0, 0, 0, 0.075, 0.08, 0.075); P.add(gCone(0.07, 0.12, 16), '#3a3d44', 1, s * 0.1, yc - 0.28, zc, FA_PI, 0, 0); P.add(gCyl(0.078, 0.078, 0.04, 18), c2, 0, s * 0.1, yc + 0.08, zc); P.add(gCyl(0.078, 0.078, 0.04, 18), c2, 0, s * 0.1, yc - 0.14, zc); P.add(gCone(0.05, 0.22, 12), '#ffb04a', 2, s * 0.1, yc - 0.45, zc, FA_PI, 0, 0); }
+    P.add(gBox(0.26, 0.1, 0.1), '#3a3d44', 1, 0, yc + 0.05, zc + 0.04); P.add(gBox(0.2, 0.035, 0.04), '#3a3d44', 0, 0, yc + 0.18, zc + 0.08);
+    for (const s of [-1, 1]) { const sx = s * 0.1; P.slab([sx, yc + 0.2, f.tb + 0.004], [sx, f.ty - 0.005, f.tb * 0.6], 0.05, 0.012, '#2a2a30', 0); P.slab([sx, f.ty - 0.005, f.tb * 0.6], [sx * 0.97, f.ty - 0.002, f.tf * 0.3], 0.05, 0.012, '#2a2a30', 0); P.slab([sx * 0.97, f.ty - 0.002, f.tf * 0.3], [sx * 0.9, f.ty - 0.22, f.tf + 0.012], 0.05, 0.012, '#2a2a30', 0); }
+  },
+  surfboard(f, P, [c1, c2]) {
+    const zc = f.tb - 0.07, g = new FaParts();
+    g.add(gSph(20, 14), c1, 0, 0, 0.1, 0, 0, 0, 0, 0.14, 0.62, 0.022); g.add(gSph(14, 10), c2, 0, 0, 0.12, 0.002, 0, 0, 0, 0.045, 0.5, 0.024); g.add(gCone(0.03, 0.1, 3), '#2a2a30', 0, 0, -0.43, -0.03, 0, 0, 0, 1, 1, 0.3);
+    P.merge(g, new THREE.Matrix4().compose(new THREE.Vector3(0.03, f.ty - 0.4, zc), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, 0, 0.14)), new THREE.Vector3(1, 1, 1)), false);
+    P.slab([-0.1, f.ty - 0.02, f.tb * 0.9], [0.17, f.ty - 0.4, f.tf * 0.95], 0.04, 0.01, '#2a2a30', 0);
+  }
+};
+
+// ---------------------------------------------------------------- fitting: bounding boxes of the vertices skinned to Head / neck_01 / spine_02-03 in the model's bind pose
+const FaFit = { cache: {},
+  get(skin, kind) {
+    const key = skin || (kind === 'player' ? '_cj' : '_gen'); if (key in this.cache) return this.cache[key];
+    const root = skin && AnimLib.chars && AnimLib.chars[skin] ? AnimLib.chars[skin].root : (kind === 'player' && AnimLib.cjRoot ? AnimLib.cjRoot : AnimLib.root); let fit = null;
+    try { fit = root ? this.compute(root, skin) : null; } catch (e) { console.warn('fashion fit', key, e); }
+    return (this.cache[key] = fit);
+  },
+  // The fit is read from the geometry itself (all skinned meshes, bind pose): the crown is the top of the central column, the head is one head-height below it,
+  // the neck / upper torso sit under it. Every wearable is mounted on whichever bone those vertices are actually skinned to (some models are rigid on spine_03).
+  compute(root, skin) {
+    const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); }); if (!meshes.length) return null;
+    root.updateMatrixWorld(true); const sk = meshes[0].skeleton, bnames = sk.bones.map(b => b.name), V = [], v = new THREE.Vector3();
+    for (const m of meshes) {
+      const g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight; if (!si || !sw) continue; const bn = m.skeleton.bones.map(b => b.name);
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); V.push({ p: [v.x, v.y, v.z], b: [bn[si.getX(i)], bn[si.getY(i)], bn[si.getZ(i)], bn[si.getW(i)]], w: [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)] }); }
+    }
+    if (V.length < 100) return null;
+    const pct = (L, q) => { const a = L.slice().sort((x, y) => x - y); return a[Math.max(0, Math.min(a.length - 1, Math.floor(a.length * q)))]; };
+    const col = V.filter(o => Math.abs(o.p[0]) < 0.09 && Math.abs(o.p[2]) < 0.16 && o.p[1] > 1.2); if (col.length < 30) return null;
+    const topC = pct(col.map(o => o.p[1]), 0.992), Hh = 0.13 * topC;
+    const dom = L => { const t = {}; for (const o of L) for (let k = 0; k < 4; k++) t[o.b[k]] = (t[o.b[k]] || 0) + o.w[k]; let best = null, bw = -1; for (const k in t) if (t[k] > bw) { bw = t[k]; best = k; } return best; };
+    const mk = (bone, c) => { let i = bnames.indexOf(bone); if (i < 0) i = bnames.indexOf('Head'); return { bone: bnames[i], M: new THREE.Matrix4().copy(sk.boneInverses[i]).multiply(new THREE.Matrix4().makeTranslation(c[0], c[1], c[2])) }; };
+    const out = {};
+    { // ---- head
+      const y0 = topC - Hh, R = V.filter(o => o.p[1] >= y0 && o.p[1] <= topC + 0.3), Rc = R.filter(o => Math.abs(o.p[0]) < 0.14 && o.p[2] > -0.25 && o.p[2] < 0.25); if (Rc.length < 20) return null;
+      const x0 = pct(Rc.map(o => o.p[0]), 0.03), x1 = pct(Rc.map(o => o.p[0]), 0.97), z0 = pct(Rc.map(o => o.p[2]), 0.02), z1 = pct(Rc.map(o => o.p[2]), 0.985);
+      const o = FA_FIT[skin] || {}, hs = o.hs || 1, c = [(x0 + x1) / 2, topC - Hh / 2 + (o.dy || 0), (z0 + z1) / 2], hw = Math.max(0.06, (x1 - x0) / 2) * hs, hd = Math.max(0.07, (z1 - z0) / 2) * hs, hh = Hh / 2 * hs;
+      const hairUp = Math.max(0, topC - (c[1] + hh) - 0.02) * 0.8; // big hair rises above the skull box: hats perch on top of it
+      out.head = Object.assign(mk(dom(Rc), c), { hw, hh, hd, u: hw / 0.085, c, top: c[1] + hh, hl: Math.max(o.hl || 0, hairUp), hu: o.hu || 1 });
+      { const fw = o.fw || 1; out.face = Object.assign({}, out.head, { hw: hw * fw, hd: hd * Math.max(fw, 0.9), u: hw * fw / 0.085 }); }
+    }
+    { // ---- neck + upper torso
+      const yn = out.head.c[1] - out.head.hh, Rn = V.filter(o => o.p[1] >= yn - 0.095 && o.p[1] <= yn + 0.012 && Math.abs(o.p[0]) < 0.1 && o.p[2] > -0.2 && o.p[2] < 0.2);
+      const hb = out.head; let nc, nw, nd, nh = 0.045;
+      if (Rn.length > 12) { const nx0 = pct(Rn.map(o => o.p[0]), 0.06), nx1 = pct(Rn.map(o => o.p[0]), 0.94), nz0 = pct(Rn.map(o => o.p[2]), 0.06), nz1 = pct(Rn.map(o => o.p[2]), 0.94); nc = [(nx0 + nx1) / 2, yn - 0.04, (nz0 + nz1) / 2]; nw = Math.max(0.04, Math.min(0.1, (nx1 - nx0) / 2)); nd = Math.max(0.04, Math.min(0.1, (nz1 - nz0) / 2)); }
+      else { nc = [hb.c[0], yn - 0.04, hb.c[2] - hb.hd * 0.3]; nw = hb.hw * 0.55; nd = hb.hw * 0.55; }
+      const yt = yn - 0.07, Rt = V.filter(o => o.p[1] >= yt - 0.3 && o.p[1] <= yt && Math.abs(o.p[0]) < 0.3 && o.p[2] > -0.3 && o.p[2] < 0.3), Rtc = Rt.filter(o => Math.abs(o.p[0]) < 0.12);
+      let tc, tw, tz0, tz1;
+      if (Rtc.length >= 6) { tz0 = pct(Rtc.map(o => o.p[2]), 0.03); tz1 = pct(Rtc.map(o => o.p[2]), 0.97); const xs = Rt.filter(o => o.p[1] > yt - 0.16).map(o => o.p[0]); const tx0 = xs.length > 4 ? pct(xs, 0.04) : -0.2, tx1 = xs.length > 4 ? pct(xs, 0.96) : 0.2; tc = [(tx0 + tx1) / 2, yt - 0.15, (tz0 + tz1) / 2]; tw = Math.max(0.12, Math.min(0.24, (tx1 - tx0) / 2)); }
+      else { tz0 = hb.c[2] - 0.12; tz1 = hb.c[2] + 0.1; tc = [hb.c[0], yt - 0.15, (tz0 + tz1) / 2]; tw = 0.2; } // very low-poly body: estimate from the head
+      out.torso = Object.assign(mk(dom(Rt), tc), { tw, th: 0.15, ty: 0.15, tb: tz0 - tc[2], tf: tz1 - tc[2], c: tc, top: yt, front: tz1 });
+      const cf = tz1 - nc[2];
+      out.neck = Object.assign(mk(dom(Rn.length > 12 ? Rn : Rt), nc), { nw, nh, nd, cf: Math.max(cf, nd * 1.2), cd: 0.26 });
+    }
+    return out;
+  }
+};
+const FaCache = {};
+function faBuild(it, fit) {
+  let f = fit[FA_MOUNT[it.slot]]; if (!f) return null; const B = FaB[it.b]; if (!B) return null; if (it.slot === 'head' && f.hu && f.hu !== 1) f = Object.assign({}, f, { hw: f.hw * f.hu, hd: f.hd * f.hu, u: f.u * f.hu });
+  const q = x => (x * 1000) | 0, key = it.id + '|' + f.bone + '|' + (f.hu || 1) + '|' + [12, 13, 14].map(i => q(f.M.elements[i])).join(',') + '|' + (f.hl ? q(f.hl) : 0) + '|' + (f.hw !== undefined ? q(f.hw) + '|' + q(f.hh) + '|' + q(f.hd) : f.nw !== undefined ? q(f.nw) + '|' + q(f.nd) + '|' + q(f.cf) + '|' + q(f.cd) : q(f.tw) + '|' + q(f.tb) + '|' + q(f.ty) + '|' + q(f.tf));
+  if (FaCache[key]) return FaCache[key];
+  const P = new FaParts(); try { B(Object.assign({ u: f.u || 1 }, f), P, it.a || []); } catch (e) { console.warn('wearable', it.id, e); return null; }
+  const M = f.hl && it.slot === 'head' ? new THREE.Matrix4().copy(f.M).multiply(new THREE.Matrix4().makeTranslation(0, f.hl, 0)) : f.M; // hats ride on top of big hair
+  return (FaCache[key] = { geos: P.build(), M, bone: f.bone });
+}
+
+// ---------------------------------------------------------------- wearing: h._look = { slot: id }
+const Fashion = {
+  // ---- put wearables on a Human (re-run whenever its skin changes: Human._swapAnim calls Human.fashionHook)
+  dress(h, e) { h._look = {}; if (e) for (const s of FA.slots) if (e[s] && FA_ITEM[e[s]] && FA_ITEM[e[s]].slot === s) h._look[s] = e[s]; this.attach(h); },
+  attach(h) {
+    if (h._wear) { for (const w of h._wear) if (w.parent) w.parent.remove(w); } h._wear = [];
+    const look = h._look; if (!look || !h.animRoot || h.kind === 'cop' || !Object.keys(look).length) return;
+    const fit = FaFit.get(h.skin, h.kind); if (!fit) return; const mats = FaMat.get();
+    for (const slot in look) {
+      const it = FA_ITEM[look[slot]]; if (!it) continue; if (slot === 'head' && FA_NOHAT.has(h.skin || '')) continue; const built = faBuild(it, fit); if (!built) continue; let bone = null; h.animRoot.traverse(o => { if (o.isBone && o.name === built.bone) bone = o; }); if (!bone) continue;
+      const holder = new THREE.Group(); holder.matrixAutoUpdate = false; holder.matrix.copy(built.M); holder.matrixWorldNeedsUpdate = true; holder.name = 'wear_' + it.id;
+      for (const [g, k] of built.geos) { const m = new THREE.Mesh(g, mats[k]); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; if (k >= 2) m.renderOrder = 2; holder.add(m); }
+      bone.add(holder); h._wear.push(holder);
+    }
+  },
+  // ---- the local player's state:  s = skin id (null = CJ), o = owned ids, e = equipped {slot: id}
+  look: { s: null, o: [], e: {} }, pv: null,
+  owns(id) { return this.look.o.indexOf(id) >= 0; },
+  eff() { const L = this.look, p = this.pv; if (!p) return { s: L.s, e: L.e }; return { s: p.s !== undefined ? p.s : L.s, e: Object.assign({}, L.e, p.e || {}) }; },
+  clean(o) {
+    const r = { s: null, o: [], e: {} }; if (!o || typeof o !== 'object') return r; const seen = new Set();
+    if (Array.isArray(o.o)) for (const id of o.o.slice(0, 300)) if (typeof id === 'string' && (FA_SKIN[id] || FA_ITEM[id]) && !seen.has(id)) { seen.add(id); r.o.push(id); }
+    if (typeof o.s === 'string' && FA_SKIN[o.s] && seen.has(o.s)) r.s = o.s;
+    if (o.e && typeof o.e === 'object') for (const sl of FA.slots) { const id = o.e[sl]; if (typeof id === 'string' && FA_ITEM[id] && FA_ITEM[id].slot === sl && seen.has(id)) r.e[sl] = id; }
+    return r;
+  },
+  save() { const L = this.look; return { s: L.s, o: L.o.slice(), e: Object.assign({}, L.e) }; },
+  load(o) { this.look = this.clean(o); this.pv = null; this.apply(); },
+  pub() { const L = this.look; return { s: L.s, e: Object.assign({}, L.e) }; },
+  // push the effective look (owned + preview) onto the local player's body
+  apply() {
+    const P = Game.player; if (!P || !P.human) return; const v = this.eff(), H = P.human, s = v.s && FA_SKIN[v.s] ? v.s : null;
+    if ((H.skin || null) !== s) H.setSkin(s); this.dress(H, v.e);
+  },
+  worth(L) { let t = 0; for (const id of (L ? L.o : [])) t += (FA_SKIN[id] ? FA_SKIN[id].p : FA_ITEM[id] ? FA_ITEM[id].p : 0); return t; },
+  // ---- shopping
+  buy(id) {
+    const it = FA_SKIN[id] || FA_ITEM[id]; if (!it || this.owns(id)) return false; if (!RP.pay(it.p)) return false;
+    this.look.o.push(id); Sound.pass(); Game.notify('ซื้อ ' + it.n + '  -' + fmtM(it.p), 'cash'); this.wear(id); return true;
+  },
+  wear(id) { if (FA_SKIN[id]) { this.look.s = id; } else if (FA_ITEM[id]) { this.look.e[FA_ITEM[id].slot] = id; } this.pv = null; this.apply(); this.changed(); },
+  takeOff(slot) { delete this.look.e[slot]; if (this.pv && this.pv.e) delete this.pv.e[slot]; this.apply(); this.changed(); },
+  useSkin(id) { this.look.s = id && FA_SKIN[id] ? id : null; this.pv = null; this.apply(); this.changed(); },
+  changed() { RP.persist(); try { if (Net.online) Net.send({ t: 'look', p: Net.profileObj() }); } catch (e) { } },
+  tryOn(id) { // preview without buying (an item toggles; a skin id / null replaces the preview skin)
+    const pv = this.pv || (this.pv = { e: {} }); if (id === null || FA_SKIN[id]) pv.s = id; else if (FA_ITEM[id]) { const sl = FA_ITEM[id].slot; if (pv.e[sl] === id) delete pv.e[sl]; else pv.e[sl] = id; } this.apply();
+  },
+  endPreview() { if (!this.pv) return; this.pv = null; this.apply(); }
+};
+Human.fashionHook = h => { if (h._look) Fashion.attach(h); };
+// ---- 07j_fashionshop.js
+// ================================================================
+//  FASHION HOUSE — the clothing + skin shop (block 8,5): building, the try-on podium, the camera that swings round to the player's face, and the shop menu.
+//  Everything bought here is stored in Fashion.look (see 07i_fashion.js) and saved with the profile; other players see it through the 'look' message.
+// ================================================================
+function fashionBuild(C) {
+  const { lot, place, frame, dark } = C, F = frame('fashion'), B = new ShopBuilder(F), wall = lc('#f3e6ee'), trim = lc('#7a1f66'), floor = lc('#e2d2da'), plum = lc('#5a1d4c'), plum2 = lc('#2b0f27'), gold = lc('#e6b23a'), steel = lc('#b9bfc8');
+  const X0 = -12, X1 = 12, Z0 = -9, Z1 = 9, H = 4.8, t = 0.4; lot(F, -19.8, -19.8, 19.8, Z0 - 0.4);
+  rpShell(F, B, { X0, X1, Z0, Z1, H, t, wall, trim, floor, glass: [[-11.4, -7.4], [-6.6, -3.2], [3.2, 6.6], [7.4, 11.4]], door: [-1.7, 1.7], awning: lc('#a02a86'), sign: rpSignTex('FASHION HOUSE', 'ร้านเสื้อผ้า & สกิน  •  หมวก แว่น เครื่องประดับ ปีก ชุดตัวละคร', '#1d0b1a', '#ff8bd8', '#c04fa8', 1024, 300, 112) });
+  // red-carpet runway from the door to the fitting podium, gold trim
+  B.flat(-2.3, Z0 + t, 2.3, Z1 - t, 0.03, gold); B.flat(-2.12, Z0 + t, 2.12, Z1 - t, 0.04, plum);
+  // fitting podium: square gold frame, dark plum top (flat, so the player simply stands on it)
+  B.flat(-2.0, 2.6, 2.0, 6.6, 0.05, gold); B.flat(-1.86, 2.74, 1.86, 6.46, 0.06, plum2); B.flat(-1.4, 3.2, 1.4, 6.0, 0.07, plum);
+  for (const [a, b, c, d] of [[-2.0, 2.6, 2.0, 2.66], [-2.0, 6.54, 2.0, 6.6], [-2.0, 2.6, -1.94, 6.6], [1.94, 2.6, 2.0, 6.6]]) B.flat(a, b, c, d, 0.075, [1, 0.9, 0.55], false, B.sign);
+  // mirror wall (bright panel, gold frame) + signboard
+  B.box(-5.2, Z1 - t - 0.1, 5.2, Z1 - t, 0.25, 3.95, gold); B.box(-5.0, Z1 - t - 0.14, 5.0, Z1 - t - 0.1, 0.4, 3.8, [0.72, 0.84, 0.95], { gb: B.sign });
+  for (const sx of [-3.3, -1.1, 1.1, 3.3]) B.box(sx - 0.03, Z1 - t - 0.17, sx + 0.03, Z1 - t - 0.14, 0.4, 3.8, [0.92, 0.96, 1], { gb: B.sign });
+  B.plane(rpLabelTex(['👗 ห้องลองชุด', 'ยืนบนแท่นทอง แล้วกด B'], '#2a0f26', '#ffb4ea', 1024, 220, 56), 6.4, 1.05, 0, 4.3, Z1 - t - 0.06);
+  // clothes racks along the left wall
+  const rack = (lx, z0, z1, cols) => { B.box(lx - 0.3, z0, lx + 0.3, z1, 0, 0.08, steel, { col: 1, colH: 1.7 }); for (const z of [z0 + 0.04, z1 - 0.1]) B.box(lx - 0.03, z, lx + 0.03, z + 0.06, 0.08, 1.66, steel); B.box(lx - 0.02, z0, lx + 0.02, z1, 1.62, 1.66, steel);
+    for (let z = z0 + 0.14, k = 0; z < z1 - 0.18; z += 0.17, k++) { const c = lc(cols[(k * 7 + (k >> 1)) % cols.length]); B.box(lx - 0.27, z, lx + 0.27, z + 0.08, 0.5, 1.58, c); B.box(lx - 0.09, z + 0.01, lx + 0.09, z + 0.07, 1.58, 1.62, c); } };
+  const pal = ['#d94a6a', '#4a8ad9', '#f2c744', '#58b87a', '#9a58d0', '#f08a3a', '#e8e8ee', '#2a2c34', '#7ad0d8', '#c25a2a'];
+  rack(-10.9, -4.2, -0.2, pal); rack(-10.9, 1.0, 5.0, pal.slice(3).concat(pal.slice(0, 3))); rack(-8.4, 0.6, 3.6, pal.slice(5).concat(pal.slice(0, 5)));
+  // hat / glasses tables along the right wall + shelves at the back corners
+  const table = (lx0, lz0, lx1, lz1, kind) => { B.box(lx0, lz0, lx1, lz1, 0, 0.82, lc('#8a5a40'), { col: 1 }); B.box(lx0 - 0.05, lz0 - 0.05, lx1 + 0.05, lz1 + 0.05, 0.82, 0.88, lc('#f1dcc8'));
+    for (let x = lx0 + 0.2, k = 0; x < lx1 - 0.3; x += 0.58, k++) for (let z = lz0 + 0.2; z < lz1 - 0.3; z += 0.58) { const c = lc(pal[(k * 3 + Math.floor(z * 2)) & 7 ? (k * 3 + Math.floor(z * 2) + 10) % pal.length : 0]);
+      if (kind === 'hat') { B.box(x - 0.05, z - 0.05, x + 0.33, z + 0.33, 0.88, 0.91, c); B.box(x + 0.04, z + 0.04, x + 0.24, z + 0.24, 0.91, 1.05, c); } else { B.box(x, z, x + 0.1, z + 0.05, 0.88, 0.97, [0.1, 0.1, 0.12]); B.box(x + 0.16, z, x + 0.26, z + 0.05, 0.88, 0.97, [0.1, 0.1, 0.12]); B.box(x + 0.1, z, x + 0.16, z + 0.04, 0.93, 0.95, [0.1, 0.1, 0.12]); B.box(x - 0.01, z + 0.04, x + 0.27, z + 0.06, 0.9, 0.96, [0.3, 0.7, 0.9], { gb: B.sign }); } } };
+  table(8.2, 0.4, 11.3, 2.6, 'hat'); table(8.2, 3.6, 11.3, 5.8, 'glass'); table(4.6, 0.6, 6.4, 2.6, 'glass');
+  rpShelf(B, 5.4, 11.2, 8.1, 0.8, 3, 2.1); rpShelf(B, -11.2, -5.4, 8.1, 0.8, 3, 2.1);
+  // counter (front right) with a cash register
+  B.box(4.6, -5.8, 10.8, -4.8, 0, 1.05, lc('#4b2142'), { col: 1 }); B.box(4.5, -5.9, 10.9, -4.7, 1.05, 1.12, lc('#f0d9ea')); B.box(5.3, -5.5, 6.2, -5.0, 1.12, 1.36, lc('#222831')); B.box(5.36, -5.52, 6.14, -5.48, 1.2, 1.32, [1, 0.6, 0.9], { gb: B.sign });
+  for (const [lx, c] of [[8.4, '#e8508a'], [9.4, '#46b6ff'], [10.2, '#ffd23a']]) B.box(lx, -5.55, lx + 0.55, -5.1, 1.12, 1.34, lc(c));
+  // window mannequins (simple stacked boxes) — they face the street
+  const mann = (lx, hat, shirt) => { const z = -7.7, sk = lc('#d9a88a'); B.box(lx - 0.3, z - 0.3, lx + 0.3, z + 0.3, 0, 0.05, lc('#26202a')); B.box(lx - 0.03, z - 0.03, lx + 0.03, z + 0.03, 0.05, 0.95, lc('#26202a')); B.box(lx - 0.22, z - 0.12, lx + 0.22, z + 0.12, 0.95, 1.6, lc(shirt)); B.box(lx - 0.07, z - 0.06, lx + 0.07, z + 0.06, 1.6, 1.68, sk); B.box(lx - 0.1, z - 0.1, lx + 0.1, z + 0.1, 1.68, 1.9, sk);
+    for (const s of [-1, 1]) B.box(lx + s * 0.3 - 0.05, z - 0.06, lx + s * 0.3 + 0.05, z + 0.06, 1.02, 1.58, lc(shirt));
+    if (hat) { B.box(lx - 0.17, z - 0.17, lx + 0.17, z + 0.17, 1.86, 1.9, lc(hat)); B.box(lx - 0.11, z - 0.11, lx + 0.11, z + 0.11, 1.9, 2.02, lc(hat)); } };
+  mann(-9.4, '#c8302a', '#2a6ad0'); mann(-4.9, null, '#e0c040'); mann(4.9, '#222831', '#d83a8a'); mann(9.4, '#e8e0c8', '#3a9a58');
+  B.finish();
+  rpGl(F, 0, 4.2, 0, 1, 0.82, 0.95, 7); rpGl(F, -7, 4.2, 4, 1, 0.8, 0.95, 6); rpGl(F, 7, 4.2, 4, 1, 0.8, 0.95, 6); rpGl(F, 0, 3.4, 4.6, 1, 0.55, 0.9, 6); rpGl(F, -8, 3.2, -7.4, 1, 0.7, 0.9, 4); rpGl(F, 8, 3.2, -7.4, 1, 0.7, 0.9, 4); rpGl(F, 0, 3.4, 8, 0.7, 0.8, 1, 5);
+  RP.addZone(Object.assign(rpRect(F, -1.9, 2.7, 1.9, 6.5), { label: () => '👗 กด B ลองชุด / ซื้อสกิน-หมวก-แว่น-เครื่องประดับ (ห้องลองชุด)', act: () => Fashion.open(F), key: 'KeyB' }));
+  this.staffList.push({ F, skin: 'ff06', lx: 7.6, lz: -3.9, fx: 0, fz: -1, look: { eyes: 'heart_pink', neck: 'scarf_yellow' } }, { F, skin: 'ff11', lx: -3.4, lz: 4.4, fx: 0.7, fz: -0.2, look: { neck: 'pearl' } });
+  const p = F.W(0, -10); place('fashion', 'FASHION HOUSE (ร้านเสื้อผ้า & สกิน)', '👗', p[0], p[1], 'fashion', { d: 'สกินตัวละคร ' + FA.skins.length + ' แบบ · หมวก แว่น หน้ากาก เครื่องประดับ ปีก กระเป๋า — ลองก่อนซื้อ', color: '#e04fb8' });
+}
+
+// ---------------------------------------------------------------- the try-on room: podium, camera, menu
+Object.assign(Fashion, {
+  ui: null,
+  TABS: [{ id: 'skin', label: '🧍 สกิน' }, { id: 'head', label: '🧢 หมวก' }, { id: 'face', label: '🕶️ ใบหน้า' }, { id: 'neck', label: '🧣 คอ' }, { id: 'back', label: '🎒 หลัง' }],
+  TAB_SLOTS: { head: ['head'], face: ['ears', 'eyes', 'mouth'], neck: ['neck'], back: ['back'] },
+  open(F) {
+    if (this.ui || RPUI.open || Game.state !== 'play' || Game.over) return; const P = Game.player; if (!P || P.car || P.ride || !P.alive) return;
+    const [px, pz] = F.W(0, 4.6), h = F.heading(0, -1); P.x = px; P.z = pz; P.y = groundY(px, pz); P.h = h; if (P.human) P.human.speed = 0;
+    this.ui = { F, h, spin: 0, rot: 0, drag: null, cp: null, cl: null, fov: 40 }; const el = $('rpm'); el.classList.add('fashMode');
+    if (!this._drag) { this._drag = true; // drag on the 3-D view (the transparent backdrop) to turn the character
+      el.addEventListener('mousedown', e => { if (this.ui && e.target === el) this.ui.drag = e.clientX; }); window.addEventListener('mouseup', () => { if (this.ui) this.ui.drag = null; });
+      window.addEventListener('mousemove', e => { const u = this.ui; if (u && u.drag !== null) { u.spin += (e.clientX - u.drag) * 0.012; u.drag = e.clientX; } });
+      el.addEventListener('touchstart', e => { if (this.ui && e.target === el && e.touches[0]) this.ui.drag = e.touches[0].clientX; }, { passive: true }); el.addEventListener('touchend', () => { if (this.ui) this.ui.drag = null; });
+      el.addEventListener('touchmove', e => { const u = this.ui; if (u && u.drag !== null && e.touches[0]) { u.spin += (e.touches[0].clientX - u.drag) * 0.012; u.drag = e.touches[0].clientX; } }, { passive: true }); }
+    RPUI.show({ title: '👗 FASHION HOUSE', cls: 'fash', key: 'KeyB', stay: true, tab: 'skin', tabs: this.TABS, hint: 'ลากเมาส์ที่ตัวละครเพื่อหมุน · ลอง = สวมดูฟรี · B / Esc = ออก', render: (B, tab) => this.render(B, tab), onClose: () => this.close() });
+  },
+  close() {
+    const u = this.ui; if (!u) return; this.ui = null; this.endPreview(); $('rpm').classList.remove('fashMode'); const P = Game.player; if (P) { P.h = u.h; Cam.yaw = u.h; } RP.persist();
+  },
+  // runs once per frame after the simulation and before the render: keeps the player on the podium and puts the camera in front of the face / chest / back
+  camTick(dt) {
+    const u = this.ui; if (!u) return; const P = Game.player; if (!P || Game.over || !P.alive) { if (RPUI.open) RPUI.hide(); else this.close(); return; } if (!RPUI.open) { this.close(); return; }
+    const F = u.F, H = P.human, sc = clamp(H.sc || 1, 0.8, 1.2), [px, pz] = F.W(0, 4.6), tab = RPUI.tab; u.spin += (u.rot || 0) * dt * 2.4;
+    P.x = px; P.z = pz; P.y = groundY(px, pz); for (const k of ['vx', 'vz', 'vy']) if (P[k] !== undefined) P[k] = 0; H.speed = 0; P.h = u.h + u.spin;
+    let d, cy, ly, fov, back = false; if (tab === 'head' || tab === 'face') { d = 1.5 * sc; cy = 1.64 * sc; ly = 1.6 * sc; fov = 36; } else if (tab === 'neck') { d = 1.9 * sc; cy = 1.46 * sc; ly = 1.42 * sc; fov = 38; } else if (tab === 'back') { d = 2.9 * sc; cy = 1.3 * sc; ly = 1.2 * sc; fov = 42; back = true; } else { d = 4.1 * sc; cy = 1.25 * sc; ly = 0.95 * sc; fov = 42; }
+    const dz = back ? d : -d, ox = (back ? 0.24 : -0.24) * d, tx = ox, [cx, cz] = F.W(ox, 4.6 + dz), [lx, lz] = F.W(tx, 4.6); // the character sits left of centre, the menu on the right
+    const k = u.cp ? 1 - Math.exp(-dt * 5) : 1; if (!u.cp) { u.cp = new THREE.Vector3(cx, cy, cz); u.cl = new THREE.Vector3(lx, ly, lz); u.fov = fov; } else { u.cp.x += (cx - u.cp.x) * k; u.cp.y += (cy - u.cp.y) * k; u.cp.z += (cz - u.cp.z) * k; u.cl.x += (lx - u.cl.x) * k; u.cl.y += (ly - u.cl.y) * k; u.cl.z += (lz - u.cl.z) * k; u.fov += (fov - u.fov) * k; }
+    if (!Net.online) { H.update(dt, u.cp); } camera.position.copy(u.cp); camera.lookAt(u.cl); camera.fov = u.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camFwdUpdate();
+  },
+  // ---- menu
+  isWorn(id) { const it = FA_ITEM[id]; if (it) return this.look.e[it.slot] === id; return (this.look.s || null) === (id || null); },
+  isTried(id) { const p = this.pv; if (!p) return false; const it = FA_ITEM[id]; if (it) return !!(p.e && p.e[it.slot] === id); return p.s !== undefined && (p.s || null) === (id || null); },
+  render(B, tab) {
+    const mkBtn = (txt, cls, fn, dis) => { const b = hx('button', 'rpBtn' + (cls ? ' ' + cls : ''), txt); if (dis) b.disabled = true; b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
+    const top = hx('div', 'fashTop'); const rl = hx('button', 'rpBtn alt', '⟲ หมุนซ้าย'), rr = hx('button', 'rpBtn alt', 'หมุนขวา ⟳'); const u = this.ui;
+    for (const [b, v] of [[rl, -1], [rr, 1]]) { const on = () => { if (u) u.rot = v; }, off = () => { if (u) u.rot = 0; }; b.onmousedown = on; b.onmouseup = off; b.onmouseleave = off; b.ontouchstart = on; b.ontouchend = off; }
+    const rs = mkBtn('↺ หน้าตรง', 'alt', () => { if (u) { u.spin = 0; u.rot = 0; } }); top.appendChild(rl); top.appendChild(rs); top.appendChild(rr); B.appendChild(top);
+    if (this.pv) { const n = hx('div', 'rpNote fashTry'); n.innerHTML = '👀 กำลังลองสวม — ยังไม่ได้ซื้อ (ปิดหน้าต่างแล้วจะกลับเป็นชุดเดิม)'; n.appendChild(mkBtn('เลิกลอง', 'alt', () => { this.endPreview(); RPUI.render(); })); B.appendChild(n); }
+    const row = (it, kind) => {
+      const id = it ? it.id : null, own = !it || this.owns(id), worn = this.isWorn(id), tried = this.isTried(id), r = hx('div', 'shopRow' + (worn || tried ? ' sel' : '')); r.style.cursor = 'default';
+      const nm = it ? it.n : 'CJ (ตัวเริ่มต้น)', ds = it ? (it.d || (kind === 'skin' ? '' : FA_SLOT_N[it.slot])) : 'Carl Johnson — สกินเริ่มต้นของคุณ (ฟรี)';
+      r.innerHTML = '<div class="shopTx"><b>' + escH(nm) + (worn ? ' <em>· สวมอยู่</em>' : tried ? ' <em>· กำลังลอง</em>' : '') + '</b><span>' + escH(ds || '') + (!own ? ' · ' + fmtM(it.p) : '') + '</span></div>'; const bt = hx('div', 'rpBtns');
+      const tryFn = () => { if (kind === 'skin') this.tryOn(id); else this.tryOn(id); RPUI.render(); };
+      if (own) { if (worn) { if (kind !== 'skin') bt.appendChild(mkBtn('ถอด', 'alt', () => { this.takeOff(it.slot); RPUI.render(); })); } else bt.appendChild(mkBtn('ใส่', '', () => { if (kind === 'skin') this.useSkin(id); else this.wear(id); RPUI.render(); })); }
+      else { bt.appendChild(mkBtn(tried ? 'เลิกลอง' : 'ลอง', 'alt', tryFn)); bt.appendChild(mkBtn('ซื้อ ' + fmtM(it.p), '', () => { if (this.buy(id)) RPUI.render(); }, Game.money < it.p)); }
+      r.appendChild(bt); return r;
+    };
+    if (tab === 'skin') {
+      B.appendChild(hx('div', 'rpNote', 'สกินเปลี่ยนรูปร่างตัวละครทั้งตัว — คนอื่นในเซิร์ฟเวอร์เห็นด้วย (หมวก/เครื่องประดับที่ใส่อยู่จะติดไปกับสกินใหม่)'));
+      B.appendChild(row(null, 'skin')); for (const s of FA.skins.slice().sort((a, b) => a.p - b.p)) B.appendChild(row(s, 'skin')); return;
+    }
+    const noHat = this.look && FA_NOHAT.has(this.eff().s || '');
+    for (const sl of this.TAB_SLOTS[tab]) {
+      const cur = this.look.e[sl], h = hx('div', 'fashSlot'); h.innerHTML = '<b>' + FA_SLOT_IC[sl] + ' ' + FA_SLOT_N[sl] + '</b><span>' + (cur ? 'ใส่อยู่: ' + escH(FA_ITEM[cur].n) : 'ยังไม่ได้ใส่') + '</span>'; if (cur) h.appendChild(mkBtn('ถอด', 'alt', () => { this.takeOff(sl); RPUI.render(); })); B.appendChild(h);
+      if (sl === 'head' && noHat) B.appendChild(hx('div', 'rpNote', '⚠ สกินนี้มีหมวก/หมวกเกราะติดมาในตัว — หมวกที่ซื้อจะไม่แสดงบนสกินนี้ (ใส่แล้วจะกลับมาแสดงเมื่อเปลี่ยนสกิน)'));
+      for (const it of FA.items) if (it.slot === sl) B.appendChild(row(it, 'item'));
+    }
+  }
+});
 // ---- 08_ui.js
 // ============================================================================
 //  HUD, radar, full map, menus, save
@@ -10359,9 +10939,9 @@ const QualityUI = {
 };
 Gov.onChange = () => QualityUI.refresh();
 // ---------------------------------------------------------------- save / load
-Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, bank: Game.bank | 0, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, wv: 2, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save() })); } catch (e) { } };
+Game.save = function () { try { localStorage.setItem('vcd_save_v2', JSON.stringify({ money: Game.money, bank: Game.bank | 0, packages: Game.packages, kills: Game.kills, missions: Game.missions || 0, time: Atmos.time, wv: 2, weapons: Object.fromEntries(Object.entries(Game.player.weapons).map(([k, w]) => [k, [w.mag, w.reserve]])), ...Settings.pack(), rp: RP.save(), look: Fashion.save() })); } catch (e) { } };
 Game.load = function () { try { const s = JSON.parse(localStorage.getItem('vcd_save_v2') || 'null'); return s; } catch (e) { return null; } };
-function applySave(s) { RP.load(s && s.rp); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons && s.wv >= 2) /* saves from before the gun-shop-only rule (no wv) lose their guns once */ for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
+function applySave(s) { RP.load(s && s.rp); Fashion.load(s && s.look); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons && s.wv >= 2) /* saves from before the gun-shop-only rule (no wv) lose their guns once */ for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
 function onLockChange(locked) { if (!locked && Game.state === 'play' && !MapUI.open && !ShopUI.open && !RPUI.open && !Net.chatOpen && !Game.over) { Game.paused = true; $('pause').classList.remove('hidden'); } }
 
 // ---- 09_main.js
@@ -10432,13 +11012,13 @@ function frame(now) {
   else if (Game.state === 'menu') { // idle orbit camera over the city
     const t = now / 1000 * 0.05; camera.position.set(Math.sin(t) * 140, 60, Math.cos(t) * 140); camera.lookAt(0, 8, 0); camera.updateMatrixWorld(); camFwdUpdate(); updateAtmos(dt, new THREE.Vector3(0, 0, 0)); updateRain(dt); for (const c of Cars) c.update(dt, camera.position, Atmos.nightF); for (const a of Actors) a.human.update(dt, camera.position); FX.update(dt); StaticGlow.flush(); Input.endFrame(); }
   else { Input.endFrame(); }
+  Fashion.camTick(dt); // the try-on room takes over the camera (no-op elsewhere)
   renderer.render(scene, camera);
 }
 function boot() {
   const saved = Game.load(); Settings.unpack(saved);
   buildSky(); FX.init(); Skids.init(); buildTerrain(); buildCity(); buildOuterWorld(); buildRain(); Combat.init(); Pickups.init(); Markers.init(); applyQuality();
   const P = new Player(); Game.player = P; const sp = SPAWN_P(); P.place(sp[0], sp[1], PI * 0.5); Cam.yaw = P.h; P.human.update(0.016, camera.position);
-    P.human.setSkin(null); // the player is always Carl Johnson (CJ); the other character skins are only used by NPCs
   Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImage(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
   { const sq = $('sQuality'); sq.setAttribute('data-quality', '1'); QualityUI.refresh(); sq.onchange = e => QualityUI.set(e.target.value);
     const bind = (id, get, fn, isChk) => { const el = $(id); if (isChk) { el.checked = !!get(); el.onchange = () => { fn(el.checked); try { Game.save(); } catch (e) { } }; } else { el.value = get(); el.oninput = () => fn(+el.value); el.onchange = () => { try { Game.save(); } catch (e) { } }; } };
@@ -10452,7 +11032,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { Net, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);

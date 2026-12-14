@@ -39,7 +39,7 @@ function filterBad(s) { if (!cfg.badWords.length) return s; let o = s; for (cons
 const RPD = JSON.parse(fs.readFileSync(path.join(__dirname, 'rp_data.json'), 'utf8')); // economy tables (shared with the client build)
 const NEWBIE_POS = [-33.5, -39.5]; // plaza spawn (block 5,5) — new accounts appear next to the gift box
 const emptyRP = () => ({ v: 1, inv: {}, cars: [], xp: 0, card: 0, st: 0, n: [100, 100, 100], seq: 1, s: { picked: 0, mined: 0, fished: 0, crafted: 0, sold: 0 } });
-const DEFAULT_PROFILE = () => ({ money: 0, weapons: {}, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, bank: 0, pos: NEWBIE_POS.slice(), rp: emptyRP() });
+const DEFAULT_PROFILE = () => ({ money: 0, weapons: {}, cur: 'fists', armor: 0, packages: 0, missions: 0, kills: 0, pvpKills: 0, pvpDeaths: 0, playSec: 0, bank: 0, pos: NEWBIE_POS.slice(), rp: emptyRP(), look: emptyLook() });
 const Store = {
   file: path.join(cfg.dataDir, 'accounts.json'), db: { users: {} }, dirty: false,
   load() { try { this.db = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (!this.db.users) this.db.users = {}; } catch (e) { if (fs.existsSync(this.file)) { fs.copyFileSync(this.file, this.file + '.corrupt-' + Date.now()); log('! accounts.json unreadable, backup kept'); } } },
@@ -125,24 +125,39 @@ function cleanRP(o, old) {
   return r;
 }
 function rpWorth(rp, money) { let v = money; for (const k in rp.inv) v += RPD.items[k].p * rp.inv[k]; for (const c of rp.cars) v += RPD.cars[c.t].price * RPD.carResale; return v; }
+// ---- FASHION HOUSE: skins + wearables. 'o' = ids the account owns, 's' = skin worn (null = CJ), 'e' = { slot: item id } worn.
+// Ownership can only grow; every id must exist in the catalogue; the catalogue value of what a client claims counts as net worth (see sanitizeProfile),
+// so something the account did not pay for is treated as invented income and clamped like any other.
+const FA = RPD.fashion || { slots: [], skins: [], items: [] }, FA_SK = {}, FA_IT = {}; for (const s of FA.skins) FA_SK[s.id] = s; for (const i of FA.items) FA_IT[i.id] = i;
+function emptyLook() { return { s: null, o: [], e: {} }; }
+function cleanLook(o, old) {
+  const base = old && typeof old === 'object' ? old : emptyLook(), r = { s: null, o: Array.isArray(base.o) ? base.o.filter(id => FA_SK[id] || FA_IT[id]) : [], e: {} }, own = new Set(r.o);
+  if (!o || typeof o !== 'object') { r.s = base.s && FA_SK[base.s] ? base.s : null; for (const sl in (base.e || {})) if (FA_IT[base.e[sl]] && FA_IT[base.e[sl]].slot === sl) r.e[sl] = base.e[sl]; return r; } // an older client that sends no look keeps the saved one
+  if (Array.isArray(o.o)) for (const id of o.o.slice(0, 400)) if (typeof id === 'string' && (FA_SK[id] || FA_IT[id]) && !own.has(id)) { own.add(id); r.o.push(id); }
+  if (typeof o.s === 'string' && FA_SK[o.s] && own.has(o.s)) r.s = o.s;
+  if (o.e && typeof o.e === 'object') for (const sl of FA.slots) { const id = o.e[sl]; if (typeof id === 'string' && FA_IT[id] && FA_IT[id].slot === sl && own.has(id)) r.e[sl] = id; }
+  return r;
+}
+function lookWorth(L) { let v = 0; if (L && Array.isArray(L.o)) for (const id of L.o) v += (FA_SK[id] || FA_IT[id] || { p: 0 }).p; return v; }
+const lookPub = L => L ? { s: L.s || null, e: L.e || {} } : { s: null, e: {} };
 function bankOf(u) { const now = Date.now(), b = u.bank || (u.bank = { t: now, tokens: 40000 }); b.tokens = Math.min(RP_BANK * 2, b.tokens + (now - b.t) / 1000 * RP_RATE); b.t = now; return b; }
 const CREDIT_TTL = 30 * 60 * 1000;
 function sanitizeProfile(u, p) {
   const old = u.profile, out = Object.assign({}, old); if (!p || typeof p !== 'object') return old;
   const now = Date.now(), b = u.bank || (u.bank = { t: now, tokens: 40000 }); b.tokens = Math.min(RP_BANK, b.tokens + (now - b.t) / 1000 * RP_RATE); b.t = now;
-  const oldRP = old.rp || emptyRP(); let newRP = cleanRP(p.rp, oldRP); let m = typeof p.money === 'number' && isFinite(p.money) ? clamp(Math.floor(p.money), 0, 99999999) : old.money;
+  const oldRP = old.rp || emptyRP(), oldLook = cleanLook(old.look, null); let newLook = cleanLook(p.look, oldLook), newRP = cleanRP(p.rp, oldRP); let m = typeof p.money === 'number' && isFinite(p.money) ? clamp(Math.floor(p.money), 0, 99999999) : old.money;
   const oldBk = old.bank | 0; let bk = typeof p.bank === 'number' && isFinite(p.bank) ? clamp(Math.floor(p.bank), 0, 99999999) : oldBk; // bank balance: counted in net worth, so a deposit / withdraw changes nothing and an invented balance needs allowance like any other income
-  if (!newRP) { u.sus = (u.sus || 0) + 1; log('! bag overweight for', u.name); newRP = oldRP; m = old.money; bk = oldBk; }
+  if (!newRP) { u.sus = (u.sus || 0) + 1; log('! bag overweight for', u.name); newRP = oldRP; m = old.money; bk = oldBk; newLook = oldLook; }
   else {
     const grant = (!oldRP.st && newRP.st) ? RPD.starter.money + RPD.cars[RPD.starter.car].price * RPD.carResale : 0;
-    let rise = rpWorth(newRP, m + bk) - rpWorth(oldRP, old.money + oldBk) - grant;
+    let rise = rpWorth(newRP, m + bk) + lookWorth(newLook) - rpWorth(oldRP, old.money + oldBk) - lookWorth(oldLook) - grant;
     if (u.credit > 0 && now - (u.creditT || 0) > CREDIT_TTL) u.credit = 0; // an unclaimed admin grant does not stay valid forever
     if (rise > 0 && u.credit > 0) { const use = Math.min(u.credit, rise); u.credit -= use; rise -= use; } // admin grants are spent first, so they never eat the normal earning allowance
-    if (rise > 0) { if (rise > b.tokens + 1) { u.sus = (u.sus || 0) + 1; log('! net-worth clamp for', u.name, '+' + Math.round(rise), '(allowed ' + Math.floor(b.tokens) + ')'); newRP = oldRP; m = old.money; bk = oldBk; } else b.tokens -= rise; } else if (rise < 0 && u.giftDebt > 0) { const rf = Math.min(u.giftDebt, -rise); u.giftDebt -= rf; b.tokens += rf; } // gifts: the giver's allowance was debited when the gift was sent; it comes back as the bag really gets lighter
+    if (rise > 0) { if (rise > b.tokens + 1) { u.sus = (u.sus || 0) + 1; log('! net-worth clamp for', u.name, '+' + Math.round(rise), '(allowed ' + Math.floor(b.tokens) + ')'); newRP = oldRP; m = old.money; bk = oldBk; newLook = oldLook; } else b.tokens -= rise; } else if (rise < 0 && u.giftDebt > 0) { const rf = Math.min(u.giftDebt, -rise); u.giftDebt -= rf; b.tokens += rf; } // gifts: the giver's allowance was debited when the gift was sent; it comes back as the bag really gets lighter
     // XP can only rise at a human pace (a rare jewel craft is ~60 XP) — otherwise the work card tiers could be faked
     const dx = newRP.xp - oldRP.xp; if (dx > 0) { const bx = u.xpBank || (u.xpBank = { t: now, v: 1500 }); bx.v = Math.min(4000, bx.v + (now - bx.t) / 1000 * 25); bx.t = now; if (dx > bx.v + 1) { newRP = Object.assign({}, newRP, { xp: oldRP.xp, card: Math.min(newRP.card, oldRP.card) }); u.sus = (u.sus || 0) + 1; log('! xp clamp for', u.name); } else bx.v -= dx; }
   }
-  out.money = m; out.bank = bk; out.rp = newRP;
+  out.money = m; out.bank = bk; out.rp = newRP; out.look = newLook;
   if (p.weapons && typeof p.weapons === 'object') { const w = {}; for (const k of Object.keys(p.weapons)) { if (!WEAPONS[k] || k === 'fists' || k === 'car' || k === 'expl') continue; const a = p.weapons[k]; if (!Array.isArray(a)) continue; w[k] = [clamp(Math.floor(num(a[0])), 0, 99), clamp(Math.floor(num(a[1])), 0, 500)]; } out.weapons = w; }
   if (typeof p.cur === 'string' && (p.cur === 'fists' || out.weapons[p.cur])) out.cur = p.cur;
   out.armor = clamp(Math.round(num(p.armor, old.armor)), 0, 100);
@@ -256,7 +271,7 @@ function worldMsg() { return JSON.stringify({ t: 'world', h: +worldHour().toFixe
 function send(c, o) { if (c.ws.readyState === 1) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { } } }
 function bcast(o, except) { const s = typeof o === 'string' ? o : JSON.stringify(o); for (const c of clients.values()) if (c !== except) send(c, s); }
 function sys(text, to) { const m = { t: 'chat', id: 0, name: '', m: text, sys: 1 }; if (to) send(to, m); else bcast(m); }
-function pub(c) { return { id: c.id, name: c.name, k: c.u.profile.pvpKills, d: c.u.profile.pvpDeaths, ping: c.ping | 0 }; }
+function pub(c) { return { id: c.id, name: c.name, k: c.u.profile.pvpKills, d: c.u.profile.pvpDeaths, ping: c.ping | 0, lk: lookPub(c.u.profile.look) }; }
 function byName(n) { n = String(n).toLowerCase(); for (const c of clients.values()) if (c.name.toLowerCase() === n) return c; return null; }
 
 server.on('upgrade', (req, sock, head) => {
@@ -629,6 +644,7 @@ function onMessage(c, raw) {
     case 'rx': rideEnd(c, null); break;
     case 'pxm': c.pax = clamp(m.v | 0, 0, 2); break;
     case 'pay': payStart(c, m); break;
+    case 'look': { if (now - (c.lastLook || 0) < 400) return; c.lastLook = now; const before = JSON.stringify(lookPub(c.u.profile.look)); sanitizeProfile(c.u, m.p); const lk = lookPub(c.u.profile.look); if (JSON.stringify(lk) !== before) { bcast({ t: 'look', id: c.id, lk }); rosterDirty = true; } break; }
     case 'claim': payClaim(c, m); break;
     case 'bank': bankInfo(c); break;
     case 'daily': dailyClaim(c); break;
