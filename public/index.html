@@ -6800,9 +6800,9 @@ const BIKE_SPECS = {
   giorno: { name: 'Giorno (สกู๊ตเตอร์)', snd: 'giorno', pose: 'relaxed', pelvis: [0, 0.86, -0.32], grip: [0.29, 0.87, 0.457], ankle: [0.19, 0.38, -0.10], lamp: [0, 0.95, 0.56], tail: [0, 0.56, -0.74] },
 };
 // pose presets: body lean (rad, from the .ifp: giornor spine chain ≈ -34° net, serpico ≈ -36° incl. head) scaled down to what the IK needs; 'sport' is for the Serpico once its GLB is supplied
-const BIKE_POSES = {
-  relaxed: { pelvis: 0.10, spine: 0.07, neck: -0.07, head: -0.10 },
-  sport: { pelvis: 0.16, spine: 0.11, neck: -0.12, head: -0.16 },
+const BIKE_POSES = { // degrees of forward pitch per bone, read from the supplied GTA .ifp (BIKEs_Ride: Spine / Spine1 / Neck local pitch, sign flipped to 'forward = +'); head is set to look ahead
+  relaxed: { src: 'ท่าขับgiornor.ifp', s1: 34.1, s2: -11.0, s3: 0, neck: -19.8, gaze: 12 },
+  sport: { src: 'ท่าขับSerpico.ifp', s1: 15.9, s2: -13.0, s3: 0, neck: -19.7, gaze: 12 },
 };
 (function () {
   const mk = (key, o) => {
@@ -6864,7 +6864,7 @@ const Ride = {
     const rotX = (b, a) => setW(b, new Q().setFromAxisAngle(X, a).multiply(wq(b)));
     const aim = (b, ch, tg) => { const p = wp(b), cur = wp(ch).sub(p).normalize(), want = tg.clone().sub(p).normalize(); setW(b, new Q().setFromUnitVectors(cur, want).multiply(wq(b))); };
     const P0 = wp(B.pelvis), bp = new V(...S.pelvis), toC = p => new V(...p).sub(bp).add(P0);
-    rotX(B.pelvis, SP.pelvis); rotX(B.spine_01, SP.spine); rotX(B.spine_02, SP.spine); rotX(B.spine_03, SP.spine); rotX(B.neck_01, SP.neck); rotX(B.Head, SP.head);
+    const dg = Math.PI / 180; rotX(B.spine_01, SP.s1 * dg); rotX(B.spine_02, SP.s2 * dg); rotX(B.spine_03, SP.s3 * dg); rotX(B.neck_01, SP.neck * dg); rotX(B.Head, (SP.gaze - (SP.s1 + SP.s2 + SP.s3 + SP.neck)) * dg);
     const two = (a, m, e, tg, pole) => { const A = wp(a), M = wp(m), E = wp(e), l1 = A.distanceTo(M), l2 = M.distanceTo(E); let d = A.distanceTo(tg); d = Math.min(d, l1 + l2 - 1e-3); const dir = tg.clone().sub(A).normalize(), aa = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - aa * aa)); const pl = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize(); const knee = A.clone().add(dir.multiplyScalar(aa)).add(pl.multiplyScalar(h)); aim(a, m, knee); aim(m, e, tg); };
     for (const s of ['l', 'r']) {
       const sg = s === 'l' ? 1 : -1, ank = [S.ankle[0] * sg, S.ankle[1], S.ankle[2]], gr = [S.grip[0] * sg, S.grip[1], S.grip[2]];
@@ -11268,7 +11268,7 @@ function sim(dt) {
   updateCamera(dt); camFwdUpdate();
   Game.focus = camera.position; Game.fx = new THREE.Vector3(P.car ? P.car.x : P.x, 0, P.car ? P.car.z : P.z); updateAtmos(dt, Game.fx); updateRain(dt);
   for (const c of Cars) c.update(dt, camera.position, Atmos.nightF);
-  for (const a of Actors) a.human.update(dt, camera.position);
+  for (const a of Actors) { const bc = a.car && a.car.T && a.car.T.bike ? a.car : a.rcar && a.rcar.T && a.rcar.T.bike ? a.rcar : null; if (bc && !a.human.hidden) { const pp = Ride.place(bc, a.human); a.human.x = pp[0]; a.human.y = pp[1]; a.human.z = pp[2]; a.human.h = bc.h; if (a.x !== undefined && a.rcar) { a.x = pp[0]; a.y = pp[1]; a.z = pp[2]; } } a.human.update(dt, camera.position); }
   // audio
   const c = P.car; if (c && c.T.bike) { Sound.engine(800, 0, false); Sound.bikeUpdate('l', c.T.snd, (c.rpm - c.T.idle) / (c.T.redline - c.T.idle), c.throttle, c.engineOn && !c.dead, 1, 0); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else if (c) { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(c.rpm, c.throttle, c.engineOn && !c.dead, 1); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(800, 0, false); Sound.tire(0, 0); Sound.windAmt(0); }
   Sound.rainAmt(Atmos.rain); let sd = 1e9, burn = 0; sirenT += dt; for (const k of Cars) { if (k.siren && !k.wreck) sd = Math.min(sd, Math.hypot(k.x - camera.position.x, k.z - camera.position.z)); if (k.burn > 0 && !k.wreck || k.wreck && k.fireT < 30) burn = Math.max(burn, 1 - Math.min(1, Math.hypot(k.x - camera.position.x, k.z - camera.position.z) / 60)); } Sound.sirenAmt(sd < 160 ? 1 - sd / 160 : 0, sirenT); Sound.fireAmt(burn);
