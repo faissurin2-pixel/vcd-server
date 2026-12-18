@@ -684,6 +684,9 @@
     },
     "wave110": {
       "price": 4200
+    },
+    "giorno": {
+      "price": 5500
     }
   },
   "carResale": 0.55,
