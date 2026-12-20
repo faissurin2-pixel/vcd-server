@@ -687,6 +687,12 @@
     },
     "giorno": {
       "price": 5500
+    },
+    "serpico": {
+      "price": 6800
+    },
+    "wave125": {
+      "price": 4800
     }
   },
   "carResale": 0.55,
