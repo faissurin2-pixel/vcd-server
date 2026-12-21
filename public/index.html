@@ -7006,6 +7006,9 @@ const TuneLib = {
   value(t, m) { if (!m) return 0; const P = RPD.cars[t].price; let v = 0; for (const k of this.KEYS) for (let i = 0; i < (m[k] | 0); i++) v += RPD.mods[k].lv[i].pct * P; for (const k of this.SEL) if (m[k]) v += RPD.mods[k].lv[m[k]].pct * P; if (m.u) v += RPD.mods.u.pct * P; return v; },
   price(t, pct, min) { return Math.max(min || 50, Math.round(RPD.cars[t].price * pct / 10) * 10); },
   paintPrice(t) { return Math.max(RPD.mods.paint.min, Math.round(RPD.cars[t].price * RPD.mods.paint.pct / 10) * 10); },
+  // the look part of the mods as ONE integer so other players can see it: f(3 bits) k(2) h(3) q(1) then the neon colour * 512
+  look(m) { if (!m) return 0; return (m.f | 0) + (m.k | 0) * 8 + (m.h | 0) * 32 + (m.q ? 256 : 0) + (m.u ? (m.u & 0x1ffffff) * 512 : 0); },
+  unlook(n) { n = Math.floor(+n) || 0; if (n < 0 || n >= 2 ** 35) return {}; const lo = n % 512, u = Math.floor(n / 512), r = { f: lo & 7, k: (lo >> 3) & 3, h: (lo >> 5) & 7, q: (lo >> 8) & 1, u: u >= 0x1000000 ? u : 0 }; return this.clean(r); },
   mult(m, k) { const n = m && m[k] | 0; return n ? RPD.mods[k].lv[n - 1].v : 1; },
 };
 
@@ -8863,11 +8866,12 @@ const Net = {
   setPax(v) { this.paxMode = Math.max(0, Math.min(2, v | 0)); try { localStorage.setItem('vcd_pax', String(this.paxMode)); } catch (e) { } },
   syncCar(rp, e) {
     const c = e.c; if (!CarTypes[c[0]]) return null; const key = rp.netId * 100000 + c[2]; let car = this.cars.get(key);
-    if (!car) { const fm = Car.forceModel; Car.forceModel = true; car = new Car(c[0], c[1], c[3], c[5], c[6]); Car.forceModel = fm; car.net = true; car.netKey = key; car.netOwner = rp.netId; car.mode = 'remote'; car.netCol = c[1]; car.ghostT = 0; car.wreckT = 0; this.cars.set(key, car); }
+    if (!car) { const fm = Car.forceModel; Car.forceModel = true; car = new Car(c[0], c[1], c[3], c[5], c[6]); Car.forceModel = fm; car.net = true; car.netKey = key; car.netOwner = rp.netId; car.mode = 'remote'; car.netCol = c[1]; car.netLook = 0; car.ghostT = 0; car.wreckT = 0; this.cars.set(key, car); }
     rp.rcar = car; car.ghostT = 0; if (car.mode !== 'wreck') car.mode = 'remote';
     if (!car.wreck) {
       const fl = c[12] | 0; car.x = c[3]; car.y = c[4]; car.z = c[5]; car.h = c[6]; car.pitch = c[7]; car.roll = c[8]; car.u = c[9]; car.v = c[10]; car.delta = c[11]; car.engineOn = !!(fl & 1); car.siren = !!(fl & 2) && !!car.T.police; car.brake = (fl & 8) ? 1 : 0; car.reverse = !!(fl & 16); car.hand = !!(fl & 32); car.horn = !!(fl & 4); car.sigL = !!(fl & 128); car.sigR = !!(fl & 256); car.speed = Math.abs(c[9]); car.r = 0; car.air = false; car.vy = 0;
       car.vx = Math.sin(c[6]) * c[9] + Math.cos(c[6]) * c[10]; car.vz = Math.cos(c[6]) * c[9] - Math.sin(c[6]) * c[10]; car.health = c[13];
+      const lk = +c[14] || 0; if (lk !== car.netLook) { car.netLook = lk; try { car.tune = TuneLib.unlook(lk); car.applyLook(); if (car.T.bike) car.setPaint(c[1]); } catch (er) { } }
       if (c[1] !== car.netCol) { car.netCol = c[1]; try { car.setPaint(c[1]); } catch (er) { } }
       if (c[13] <= 0) { car.health = 0; car.explode(); }
     }
@@ -8881,7 +8885,7 @@ const Net = {
     const f = (H.aimTarget > 0.5 ? 1 : 0) | (P.crouching ? 2 : 0) | (!P.alive ? 4 : 0) | (c ? 8 : 0) | (H.reloadT >= 0 ? 16 : 0) | (P.sprint ? 32 : 0);
     const o = { t: 's', p: [r2(c ? c.x : P.x), r2(c ? c.y : P.y), r2(c ? c.z : P.z), r3(P.h), r2(H.speed || 0), r2(H.localMx || 0), r2(H.localMz || 0), r2(H.aimPitch || 0), r2(H.crouch || 0), f], w: c ? 'fists' : P.cur };
     if (c && P.alive && (!c.wreck || (c.netWreckT = (c.netWreckT || 0) + 1) < 40)) { if (!c.netId) c.netId = ++this.carSeq; const fl = (c.engineOn ? 1 : 0) | (c.siren ? 2 : 0) | (c.horn ? 4 : 0) | ((c.brake > 0.1) ? 8 : 0) | (c.reverse ? 16 : 0) | (c.hand ? 32 : 0) | (c.wreck ? 64 : 0) | (c.sigL ? 128 : 0) | (c.sigR ? 256 : 0);
-      o.c = [c.key, this.carHex(c), c.netId, r2(c.x), r2(c.y), r2(c.z), r3(c.h), r3(c.pitch + (c.groundPitch || 0)), r3(c.roll), r2(c.u), r2(c.v), r3(c.delta), fl, c.wreck ? 0 : Math.max(1, Math.round(c.health))]; }
+      o.c = [c.key, this.carHex(c), c.netId, r2(c.x), r2(c.y), r2(c.z), r3(c.h), r3(c.pitch + (c.groundPitch || 0)), r3(c.roll), r2(c.u), r2(c.v), r3(c.delta), fl, c.wreck ? 0 : Math.max(1, Math.round(c.health)), TuneLib.look(c.tune)]; }
     return o;
   },
   update(dt) {

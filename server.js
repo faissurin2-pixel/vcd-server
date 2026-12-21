@@ -653,7 +653,7 @@ function onMessage(c, raw) {
       if (!finite(m.p, 9)) return; const p = m.p; if (Math.abs(p[0]) > 3000 || Math.abs(p[2]) > 3000) return;
       const st = { p: p.slice(0, 9).map(v => Math.round(v * 100) / 100), w: typeof m.w === 'string' && WEAPONS[m.w] ? m.w : 'fists' }; st.f = p[9] | 0;
       if (!moveOk(c, st.p, !!c.ride || (Array.isArray(m.c) && m.c.length >= 14), !c.alive && !(st.f & 4), now)) return; // implausible jump / speed: keep the last accepted state
-      if (Array.isArray(m.c) && m.c.length >= 14 && typeof m.c[0] === 'string' && m.c[0].length < 24 && finite(m.c.slice(1), 13)) { const k = m.c.slice(); k[0] = cleanText(k[0], 20); st.c = k; c.car = k[2]; } else c.car = null;
+      if (Array.isArray(m.c) && m.c.length >= 14 && typeof m.c[0] === 'string' && m.c[0].length < 24 && finite(m.c.slice(1), 13)) { const k = m.c.slice(0, 15); k[0] = cleanText(k[0], 20); if (k.length > 14) { const lk = k[14]; k[14] = (Number.isInteger(lk) && lk > 0 && lk < 34359738368) ? lk : 0; } st.c = k; c.car = k[2]; } else c.car = null;
       if (c.ride) { if (st.c) rideEnd(c, null); else st.f |= 128; } else st.f &= ~128; // 128 is set by the server only: it marks a rider hidden inside someone else's car
       const wasAlive = c.alive; c.alive = !(st.f & 4); if (!wasAlive && c.alive) c.protUntil = now + cfg.spawnProtectSec * 1000;
       if (!c.lp || Math.hypot(st.p[0] - c.lp[0], st.p[2] - c.lp[1]) > 1.5) { c.lp = [st.p[0], st.p[2]]; c.lastMoveT = now; }
