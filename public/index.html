@@ -6812,8 +6812,10 @@ const BIKE_SPECS = {
   wave125: { name: 'Wave 125 ดำ', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.803, -0.289], grip: [0.33, 0.815, 0.301], ankle: [0.2, 0.260, -0.116], lamp: [0, 0.873, 0.452], tail: [0, 0.662, -0.981] },
 };
 // pose presets: body lean (rad, from the .ifp: giornor spine chain ≈ -34° net, serpico ≈ -36° incl. head) scaled down to what the IK needs; 'sport' is for the Serpico once its GLB is supplied
+const PAX_Z = { wave110: -0.55, wave125: -0.62, giorno: -0.62, serpico: -0.62 }, PAX_Y = { wave110: 0.74, wave125: 0.77, giorno: 0.81, serpico: 0.71 }; // pillion seat anchor (bike frame, m)
 const BIKE_POSES = { // degrees of forward pitch per bone, read from the supplied GTA .ifp (BIKEs_Ride: Spine / Spine1 / Neck local pitch, sign flipped to 'forward = +'); head is set to look ahead
   relaxed: { src: 'ท่าขับgiornor.ifp', s1: 34.1, s2: -11.0, s3: 0, neck: -19.8, gaze: 12 },
+  pax: { src: 'pillion', s1: 10, s2: -6, s3: 0, neck: -8, gaze: 6 },
   sport: { src: 'ท่าขับSerpico.ifp', s1: 15.9, s2: -13.0, s3: 0, neck: -19.7, gaze: 12 },
 };
 (function () {
@@ -6869,8 +6871,11 @@ Car.prototype.buildBike = function () {
 const Ride = {
   P0: null, ready: {},
   // two-bone IK + aim-at helpers work purely in world space, so the rig's bone axes do not matter; the result is baked into a one-frame clip per pose
-  build(key) {
-    const S = BIKE_SPECS[key], SP = S && BIKE_POSES[S.pose]; if (!SP || !AnimLib.root) return false;
+  paxSpec(key) { // pillion seat behind the rider: pelvis on the rear of the seat, hands on the rider's hips, feet on the rear pegs
+    const S = BIKE_SPECS[key]; if (!S) return null; if (!S._pax) S._pax = { pelvis: [0, PAX_Y[key], PAX_Z[key]], ankle: [S.ankle[0] + 0.02, S.ankle[1] + 0.06, S.ankle[2] - 0.32], grip: [0.19, S.pelvis[1] + 0.12, S.pelvis[2] - 0.04] }; return S._pax;
+  },
+  build(key, role) {
+    const S = role ? this.paxSpec(key) : BIKE_SPECS[key], SP = S && BIKE_POSES[role ? 'pax' : BIKE_SPECS[key].pose]; if (!SP || !AnimLib.root) return false;
     const root = THREE.SkeletonUtils.clone(AnimLib.root); root.updateMatrixWorld(true); const B = {}; root.traverse(o => { if (o.isBone) B[o.name] = o; });
     const need = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']; for (const s of ['l', 'r']) need.push('thigh_' + s, 'calf_' + s, 'foot_' + s, 'ball_' + s, 'upperarm_' + s, 'lowerarm_' + s, 'hand_' + s);
     const miss = need.filter(n => !B[n]); if (miss.length) { console.warn('ride pose: missing bones', miss); return false; }
@@ -6893,10 +6898,10 @@ const Ride = {
       two(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], toC(gr), new V(0.45 * sg, -1, -0.25));
     }
     const tr = []; root.traverse(o => { if (o.isBone && o.name !== 'root') { const q = o.quaternion; tr.push(new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', [0, 1], [q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w])); } });
-    const nm = 'Ride_' + key, clip = new THREE.AnimationClip(nm, 1, tr), up = [], lo = []; for (const t of tr) (UPPER_RE.test(t.name.split('.')[0]) ? up : lo).push(t);
-    this.poseQ = this.poseQ || {}; this.poseQ[key] = tr.map(t => [t.name.split('.')[0], new THREE.Quaternion(t.values[0], t.values[1], t.values[2], t.values[3])]);
+    const nm = 'Ride_' + key + (role ? '_pax' : ''), clip = new THREE.AnimationClip(nm, 1, tr), up = [], lo = []; for (const t of tr) (UPPER_RE.test(t.name.split('.')[0]) ? up : lo).push(t);
+    this.poseQ = this.poseQ || {}; this.poseQ[key + (role ? '_pax' : '')] = tr.map(t => [t.name.split('.')[0], new THREE.Quaternion(t.values[0], t.values[1], t.values[2], t.values[3])]);
     AnimLib.clips[nm] = clip; AnimLib.U[nm] = new THREE.AnimationClip(nm + '_U', 1, up); AnimLib.L[nm] = new THREE.AnimationClip(nm + '_L', 1, lo);
-    this.P0 = P0.clone(); return true;
+    if (!role) this.P0 = P0.clone(); return true;
   },
   bones(root) {
     const B = {}; root.traverse(o => { if (o.isBone) B[o.name] = o; }); const need = ['pelvis', 'spine_01', 'Head', 'neck_01']; for (const s of ['l', 'r']) need.push('thigh_' + s, 'calf_' + s, 'foot_' + s, 'ball_' + s, 'upperarm_' + s, 'lowerarm_' + s, 'hand_' + s);
@@ -6905,9 +6910,9 @@ const Ride = {
   // Runtime fit, called after the mixer: every skin has its own proportions, so pelvis / legs / arms are solved in world space against the bike's anchors.
   // First run per (rider, bike) calibrates the forward lean needed to reach the bars and the pelvis height that puts the buttocks on the seat mesh.
   apply(H) {
-    const car = H._rideCar; if (!car || !car.body || !H.animRoot || !H.pivot) return; const key = car.T.key, S = BIKE_SPECS[key]; if (!S) return;
+    const car = H._rideCar; if (!car || !car.body || !H.animRoot || !H.pivot) return; const key = car.T.key, role = H._rideRole === 'pax', S = role ? this.paxSpec(key) : BIKE_SPECS[key], ck = key + (role ? '_pax' : ''); if (!S) return;
     const root = H.animRoot; let B = H._rb; if (!B || H._rbRoot !== root) { B = H._rb = this.bones(root); H._rbRoot = root; H._rc = null; } if (!B) return;
-    const V = THREE.Vector3, Q = THREE.Quaternion; const PQ = this.poseQ && this.poseQ[key]; if (!PQ) return; // the mixer only rewrites a bone when the clip value changes, so start every frame from the clean clip pose
+    const V = THREE.Vector3, Q = THREE.Quaternion; const PQ = this.poseQ && this.poseQ[ck]; if (!PQ) return; // the mixer only rewrites a bone when the clip value changes, so start every frame from the clean clip pose
     if (!H._rp0) H._rp0 = B.pelvis.position.clone(); for (const [n, q] of PQ) if (B[n]) B[n].quaternion.copy(q);
     H.group.position.set(H.x, H.y, H.z); H.group.rotation.y = H.h; // (Human.update sets these after the animation step; the IK needs this frame's transform now)
     car.root.updateMatrixWorld(true); H.pivot.updateWorldMatrix(true, true);
@@ -6917,7 +6922,7 @@ const Ride = {
     const rotA = (b, ax, a) => setW(b, new Q().setFromAxisAngle(ax, a).multiply(wq(b)));
     const aim = (b, ch, tg) => { const p = wp(b), cur = wp(ch).sub(p).normalize(), want = tg.clone().sub(p).normalize(); setW(b, new Q().setFromUnitVectors(cur, want).multiply(wq(b))); };
     const two = (a, m, e, tg, pole) => { const A = wp(a), M = wp(m), E = wp(e), l1 = A.distanceTo(M), l2 = M.distanceTo(E); let d = A.distanceTo(tg); d = Math.min(d, l1 + l2 - 1e-3); const dir = tg.clone().sub(A).normalize(), aa = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - aa * aa)); const pl = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize(); const knee = A.clone().add(dir.multiplyScalar(aa)).add(pl.multiplyScalar(h)); aim(a, m, knee); aim(m, e, tg); };
-    const cal = H._rc && H._rc.key === key ? H._rc : null; const setPelvis = (dy) => { const t = tw([S.pelvis[0], S.pelvis[1] + dy, S.pelvis[2]]); B.pelvis.position.copy(B.pelvis.parent.worldToLocal(t)); upd(); };
+    const cal = H._rc && H._rc.key === ck ? H._rc : null; const setPelvis = (dy) => { const t = tw([S.pelvis[0], S.pelvis[1] + dy, S.pelvis[2]]); B.pelvis.position.copy(B.pelvis.parent.worldToLocal(t)); upd(); };
     const limbs = () => {
       for (const s of ['l', 'r']) { const sg = s === 'l' ? 1 : -1, ank = tw([S.ankle[0] * sg, S.ankle[1], S.ankle[2]]), gr = tw([S.grip[0] * sg, S.grip[1], S.grip[2]]);
         two(B['thigh_' + s], B['calf_' + s], B['foot_' + s], ank, dw(new V(0.25 * sg, 0.1, 1)));
@@ -6939,15 +6944,15 @@ const Ride = {
       for (let it = 0; it < 6; it++) { reset(); setPelvis(dy); const e = seatErr(); if (e === null) break; dy = clamp(dy + e * 0.9, -0.15, 0.2); if (Math.abs(e) < 0.004) break; } // 1) seat contact first (no lean)
       reset(); setPelvis(dy); doLean(); // 2) lean only as far as the arms need
       for (let it = 0; it < 2; it++) { const e = seatErr(); if (e === null) break; dy = clamp(dy + clamp(e, -0.04, 0.04) * 0.9, -0.15, 0.2); reset(); setPelvis(dy); const ex0 = extra; extra = 0; lean(ex0); extra = ex0; setPelvis(dy); } // 3) tiny correction for the lean
-      reset(); H._rc = { key, dy, extra }; // bones return to the clip pose; the frame below applies the result
+      reset(); H._rc = { key: ck, dy, extra }; // bones return to the clip pose; the frame below applies the result
     }
     const c = H._rc; setPelvis(c.dy); lean(c.extra); setPelvis(c.dy); limbs();
   },
-  ensure(key) { if (this.ready[key] === undefined) this.ready[key] = !!this.build(key); const ok = this.ready[key]; if (ok) { const S = BIKE_SPECS[key], T = CarTypes[key]; T.seat.y = S.pelvis[1] - this.P0.y; T.seat.z = S.pelvis[2] - this.P0.z; } return ok; },
+  ensure(key, role) { const rk = key + (role ? '_pax' : ''); if (this.ready[key] === undefined) this.ready[key] = !!this.build(key); if (role && this.ready[key] && this.ready[rk] === undefined) this.ready[rk] = !!this.build(key, 'pax'); const ok = this.ready[rk !== key && role ? rk : key]; if (ok && !role) { const S = BIKE_SPECS[key], T = CarTypes[key]; T.seat.y = S.pelvis[1] - this.P0.y; T.seat.z = S.pelvis[2] - this.P0.z; } return ok; },
   // put a (local or remote) human on the bike: returns the world position of the human's origin
-  place(car, H) {
-    const T = car.T, pose = T.key; H._rideCar = car; H.hidden = false; H.driving = true; H.sitTarget = 1; H.aimTarget = 0; H.ridePose = this.ensure(pose) ? 'Ride_' + pose : null;
-    const sc = H.sc || 1, seat = T.seat, sx = Math.cos(car.h) * seat.x, sz = -Math.sin(car.h) * seat.x, fx = Math.sin(car.h) * seat.z, fz = Math.cos(car.h) * seat.z;
+  place(car, H, role) {
+    const T = car.T, pose = T.key; H._rideCar = car; H._rideRole = role || null; H.hidden = false; H.driving = true; H.sitTarget = 1; H.aimTarget = 0; H.ridePose = this.ensure(pose, role) ? 'Ride_' + pose + (role ? '_pax' : '') : null;
+    const sc = H.sc || 1, seat = role ? { x: 0, y: this.paxSpec(pose).pelvis[1] - this.P0.y, z: this.paxSpec(pose).pelvis[2] - this.P0.z } : T.seat, sx = Math.cos(car.h) * seat.x, sz = -Math.sin(car.h) * seat.x, fx = Math.sin(car.h) * seat.z, fz = Math.cos(car.h) * seat.z;
     return [car.x + sx + fx, car.y + seat.y * sc + (car.bounce || 0) * 0.5, car.z + sz + fz];
   },
 };
@@ -7972,11 +7977,12 @@ class Player extends Actor {
     if (forced) { H.launch(c.vx * 0.5, 3, c.vz * 0.5); }
   }
   // ---- riding as a passenger in another online player's car (the server picks the seat; the car itself is the interpolated network copy)
-  nearestRide(r = 3.4) { if (!Net.online || this.ride) return null; let best = null, bd = r; for (const c of Cars) { if (!c.net || c.mode !== 'remote' || c.wreck || c.dead || c.T.bike || Math.abs(c.y - this.y) >= 2.5) continue; const rp = Net.players.get(c.netOwner); if (!rp || rp.rcar !== c) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)); if (d < bd) { bd = d; best = c; } } return best; }
-  startRide(car, seat, name) { const H = this.human; this.ride = car; this.rideSeat = seat; this.rideName = name; this.crouching = false; H.hidden = true; H.group.visible = false; H.sitTarget = 1; H.driving = true; H.aimTarget = 0; Cam.idle = 99; Game.vehicleName = car.T.name; Game.notify('นั่งรถของ ' + name + ' — กด F เพื่อลง', 'info'); Sound.doorClose(); this.rideControl(0); }
+  nearestRide(r = 3.4) { if (!Net.online || this.ride) return null; let best = null, bd = r; for (const c of Cars) { if (!c.net || c.mode !== 'remote' || c.wreck || c.dead || Math.abs(c.y - this.y) >= 2.5) continue; const rp = Net.players.get(c.netOwner); if (!rp || rp.rcar !== c) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)); if (d < bd) { bd = d; best = c; } } return best; }
+  startRide(car, seat, name) { const H = this.human; this.ride = car; this.rideSeat = seat; this.rideName = name; this.crouching = false; const bk = !!car.T.bike; H.hidden = !bk; H.group.visible = bk; H.sitTarget = 1; H.driving = true; H.aimTarget = 0; Cam.idle = 99; Game.vehicleName = car.T.name; Game.notify('นั่งรถของ ' + name + ' — กด F เพื่อลง', 'info'); Sound.doorClose(); this.rideControl(0); }
   rideControl(dt) {
     const c = this.ride, H = this.human; if (!c) return;
     if (!this.alive || c.wreck || c.dead || c.mode !== 'remote' || !Cars.includes(c)) { this.leaveRide(false, true); return; }
+    if (c.T.bike) { const pp = Ride.place(c, H, 'pax'); this.x = pp[0]; this.y = pp[1]; this.z = pp[2]; this.h = c.h; this.vy = 0; H.x = this.x; H.y = this.y; H.z = this.z; H.h = c.h; H.speed = 0; H.localMx = H.localMz = 0; H.aimTarget = 0; H.group.visible = Cam.view !== 2; Game.prompt = c.speed < 9 ? 'กด F เพื่อลงจากรถ' : null; Game.vehicleName = c.T.name; return; }
     const seat = c.T.seat || { x: 0.4, y: 0.2, z: 0.1 }, sx0 = seat.x * (this.rideSeat === 2 ? 1 : -1), sz0 = this.rideSeat === 1 ? seat.z : seat.z - 0.95;
     this.x = c.x + Math.cos(c.h) * sx0 + Math.sin(c.h) * sz0; this.z = c.z - Math.sin(c.h) * sx0 + Math.cos(c.h) * sz0; this.y = c.y + 0.35; this.h = c.h; this.vy = 0;
     H.x = this.x; H.y = this.y; H.z = this.z; H.hidden = true; H.group.visible = false; H.speed = 0; H.localMx = H.localMz = 0; H.sitTarget = 1; H.driving = true; H.aimTarget = 0;
@@ -7985,7 +7991,7 @@ class Player extends Actor {
   leaveRide(byServer, forced) {
     const c = this.ride; if (!c) return; const H = this.human, seat = this.rideSeat; this.ride = null; this.rideSeat = 0; if (!byServer) Net.send({ t: 'rx' });
     const off = (c.T.W || 1.9) / 2 + 0.9, sg = seat === 2 ? 1 : -1; const [nx, nz] = pushOutCircle(this, c.x + Math.cos(c.h) * off * sg, c.z - Math.sin(c.h) * off * sg, this.radius); this.place(nx, nz, c.h);
-    H.sitTarget = 0; H.sit = 0; H.driving = false; H.hidden = false; H.group.visible = true; this.setWeapon(this.cur); if (this.cur !== 'fists') this.human.setWeapon(this.cur); Game.vehicleName = ''; Sound.doorClose(); if (forced) H.launch((c.vx || 0) * 0.4, 2.5, (c.vz || 0) * 0.4);
+    H.sitTarget = 0; H.sit = 0; H.driving = false; H.hidden = false; H.group.visible = true; H.ridePose = null; H._rideCar = null; H._rideRole = null; this.setWeapon(this.cur); if (this.cur !== 'fists') this.human.setWeapon(this.cur); Game.vehicleName = ''; Sound.doorClose(); if (forced) H.launch((c.vx || 0) * 0.4, 2.5, (c.vz || 0) * 0.4);
   }
   reload() { const w = this.weapons[this.cur], d = WeaponDefs[this.cur]; if (!d.mag || this.human.reloadT >= 0 || w.mag >= d.mag || w.reserve <= 0) return; this.human.reloadT = 0; Sound.reload(); this.reloading = d.mag > 8 ? 1.5 : 1.1; }
   get head() { return this.y + (this.crouching ? 1.0 : 1.62); }
@@ -8427,12 +8433,12 @@ const KILL_ICON = { fists: '✊', bat: '🏏', pistol: '🔫', smg: '🔫', shot
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const angLerp = (a, b, k) => a + angDiff(a, b) * k;
 function lerpEntry(a, b, k) {
-  const o = { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), h: angLerp(a.h, b.h, k), spd: lerp(a.spd, b.spd, k), lmx: lerp(a.lmx, b.lmx, k), lmz: lerp(a.lmz, b.lmz, k), ap: lerp(a.ap, b.ap, k), cr: b.cr, f: b.f, w: b.w, c: b.c };
+  const o = { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), h: angLerp(a.h, b.h, k), spd: lerp(a.spd, b.spd, k), lmx: lerp(a.lmx, b.lmx, k), lmz: lerp(a.lmz, b.lmz, k), ap: lerp(a.ap, b.ap, k), cr: b.cr, f: b.f, w: b.w, c: b.c, ro: b.ro };
   if (a.c && b.c && a.c[2] === b.c[2] && a.c[0] === b.c[0]) { const c = b.c.slice(); for (const i of [3, 4, 5, 7, 8, 9, 10, 11]) c[i] = lerp(a.c[i], b.c[i], k); c[6] = angLerp(a.c[6], b.c[6], k); o.c = c; }
   return o;
 }
 function parseSnap(e) { // [id,x,y,z,h,spd,lmx,lmz,ap,cr,f,w,car?]
-  return { x: e[1], y: e[2], z: e[3], h: e[4], spd: e[5], lmx: e[6], lmz: e[7], ap: e[8], cr: e[9], f: e[10] | 0, w: e[11] || 'fists', c: e[12] || null };
+  return { x: e[1], y: e[2], z: e[3], h: e[4], spd: e[5], lmx: e[6], lmz: e[7], ap: e[8], cr: e[9], f: e[10] | 0, w: e[11] || 'fists', c: e[12] || null, ro: e[13] | 0 };
 }
 
 // ---------------------------------------------------------------- other players
@@ -8469,10 +8475,10 @@ class RemotePlayer extends Actor {
     if (dead && this.alive) { this.alive = false; this.state = 'dead'; this.allow(() => { H.kill(Math.random() < 0.5 ? 1 : -1); H.launch(rand(-1, 1), 2.5, rand(-1, 1)); }); H.aimTarget = 0; if (this.rcar) Net.releaseCar(this); }
     else if (!dead && !this.alive) { this.alive = true; this.state = 'idle'; this.allow(() => { H.dead = false; H.rag = false; H.deadT = 0; H.landed = false; }); H.pivot.rotation.set(0, 0, 0); H.pivot.position.set(0, 0, 0); H.hitT = 0; H.reloadT = -1; }
     if (!this.alive) { H.hidden = false; return; } // corpse: the ragdoll runs inside Human.update
-    if ((e.f & 128) && !e.c) { this.riding = true; if (this.rcar) Net.releaseCar(this); this.car = null; H.hidden = true; this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h; return; } // rider inside somebody's car
+    if ((e.f & 128) && !e.c) { this.riding = true; if (this.rcar) Net.releaseCar(this); this.car = null; const oc = e.ro ? (e.ro === Net.id ? Game.player.car : (Net.players.get(e.ro) || {}).rcar) : null; if (oc && oc.T && oc.T.bike && !oc.wreck) { this.paxCar = oc; const pp = Ride.place(oc, H, 'pax'); this.x = pp[0]; this.y = pp[1]; this.z = pp[2]; this.h = oc.h; H.speed = 0; H.localMx = H.localMz = 0; H.grounded = true; return; } this.paxCar = null; H.ridePose = null; H._rideCar = null; H._rideRole = null; H.hidden = true; this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h; return; } // rider inside somebody's car
     if (e.c) { const car = Net.syncCar(this, e); this.car = car; if (car) { if (car.T.bike) { const pp = Ride.place(car, H); this.x = pp[0]; this.y = pp[1]; this.z = pp[2]; this.h = car.h; H.speed = 0; H.localMx = H.localMz = 0; H.grounded = true; return; } H.hidden = true; H.ridePose = null; H._rideCar = null; this.x = car.x; this.y = car.y; this.z = car.z; this.h = car.h; return; } }
     else if (this.rcar) Net.releaseCar(this);
-    this.car = null; H.hidden = false; H.driving = false; H.sitTarget = 0; H.ridePose = null; H._rideCar = null;
+    this.car = null; this.paxCar = null; H._rideRole = null; H.hidden = false; H.driving = false; H.sitTarget = 0; H.ridePose = null; H._rideCar = null;
     this.x = e.x; this.y = e.y; this.z = e.z; this.h = e.h;
     H.speed = e.spd; H.localMx = e.lmx; H.localMz = e.lmz; H.grounded = true; H.aimTarget = (e.f & 1) ? 1 : 0; H.aimPitch = e.ap; H.crouchTarget = (e.f & 2) ? 1 : 0;
     if (this.weaponKey !== e.w) this.setWeapon(e.w); if ((e.f & 16) && H.reloadT < 0) H.reloadT = 0;
@@ -11335,7 +11341,7 @@ function sim(dt) {
   updateCamera(dt); camFwdUpdate();
   Game.focus = camera.position; Game.fx = new THREE.Vector3(P.car ? P.car.x : P.x, 0, P.car ? P.car.z : P.z); updateAtmos(dt, Game.fx); updateRain(dt);
   for (const c of Cars) c.update(dt, camera.position, Atmos.nightF);
-  for (const a of Actors) { const bc = a.car && a.car.T && a.car.T.bike ? a.car : a.rcar && a.rcar.T && a.rcar.T.bike ? a.rcar : null; if (bc && !a.human.hidden) { const pp = Ride.place(bc, a.human); a.human.x = pp[0]; a.human.y = pp[1]; a.human.z = pp[2]; a.human.h = bc.h; if (a.x !== undefined && a.rcar) { a.x = pp[0]; a.y = pp[1]; a.z = pp[2]; } } const gr = a.human.group; if (bc && !a.human.hidden) { gr.rotation.order = 'YXZ'; gr.rotation.z = bc.body.rotation.z; a.human._rolled = true; } else if (a.human._rolled) { gr.rotation.z = 0; gr.rotation.order = 'XYZ'; a.human._rolled = false; } a.human.update(dt, camera.position); }
+  for (const a of Actors) { const isBk = c => c && c.T && c.T.bike, role = isBk(a.car) || isBk(a.rcar) ? null : 'pax', bc = isBk(a.car) ? a.car : isBk(a.rcar) ? a.rcar : isBk(a.ride) ? a.ride : isBk(a.paxCar) ? a.paxCar : null; if (bc && !a.human.hidden) { const pp = Ride.place(bc, a.human, role); a.human.x = pp[0]; a.human.y = pp[1]; a.human.z = pp[2]; a.human.h = bc.h; if (a.x !== undefined && a.rcar) { a.x = pp[0]; a.y = pp[1]; a.z = pp[2]; } } const gr = a.human.group; if (bc && !a.human.hidden) { gr.rotation.order = 'YXZ'; gr.rotation.z = bc.body.rotation.z; a.human._rolled = true; } else if (a.human._rolled) { gr.rotation.z = 0; gr.rotation.order = 'XYZ'; a.human._rolled = false; } a.human.update(dt, camera.position); }
   // audio
   const c = P.car; if (c && c.T.bike) { Sound.engine(800, 0, false); Sound.bikeUpdate('l', c.T.snd, (c.rpm - c.T.idle) / (c.T.redline - c.T.idle), c.throttle, c.engineOn && !c.dead, 1, 0); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else if (c) { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(c.rpm, c.throttle, c.engineOn && !c.dead, 1); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(800, 0, false); Sound.tire(0, 0); Sound.windAmt(0); }
   Sound.rainAmt(Atmos.rain); let sd = 1e9, burn = 0; sirenT += dt; for (const k of Cars) { if (k.siren && !k.wreck) sd = Math.min(sd, Math.hypot(k.x - camera.position.x, k.z - camera.position.z)); if (k.burn > 0 && !k.wreck || k.wreck && k.fireT < 30) burn = Math.max(burn, 1 - Math.min(1, Math.hypot(k.x - camera.position.x, k.z - camera.position.z) / 60)); } Sound.sirenAmt(sd < 160 ? 1 - sd / 160 : 0, sirenT); Sound.fireAmt(burn);

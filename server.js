@@ -351,7 +351,7 @@ function removeClient(c) {
 //  keeps the riders in the snapshot (flag 128 = hidden inside a car) and ends the ride when the driver leaves, dies or drives off without them.
 //  c.pax = driver's setting: 0 everyone, 1 friends only, 2 nobody.  c.ride = { o: driver client, car: driver's car id, seat 1..3 }
 // ================================================================
-const PAX = { MAX: 3, BOARD: 8, RANGE: 60 }; // RANGE is generous on purpose: the rider is streamed from an interpolated copy of the car, so at 200 km/h it lags a few car lengths behind the driver
+const PAX = { MAX: 3, BOARD: 8, RANGE: 60 }; const BIKE_T = new Set(['wave110', 'wave125', 'giorno', 'serpico']); // two-wheelers carry the rider plus ONE pillion passenger // RANGE is generous on purpose: the rider is streamed from an interpolated copy of the car, so at 200 km/h it lags a few car lengths behind the driver
 function paxOf(o) { const l = []; for (const c of clients.values()) if (c.ride && c.ride.o === o) l.push(c); return l; }
 function paxSend(o) { if (o && clients.has(o.id)) send(o, { t: 'pax', l: paxOf(o).map(p => ({ id: p.id, n: p.name, s: p.ride.seat })) }); }
 function rideEnd(c, why) { const r = c.ride; if (!r) return; taxiOnRideEnd(c); c.ride = null; if (c.st) c.st.f = (c.st.f | 0) & ~128; if (why && clients.has(c.id)) send(c, { t: 'rx', m: why }); paxSend(r.o); }
@@ -362,7 +362,7 @@ function rideStart(c, m) {
   if (!o.alive || !o.st || !o.st.c || o.ride) return fail('เจ้าของรถไม่ได้ขับอยู่');
   const mode = o.taxi ? 0 : o.pax | 0; if (mode === 2) return fail('เจ้าของรถไม่รับผู้โดยสาร'); if (mode === 1 && !ph(o.u).fr.includes(c.key)) return fail('รถคันนี้รับเฉพาะเพื่อนของผู้ขับ');
   const dx = c.st.p[0] - o.st.p[0], dz = c.st.p[2] - o.st.p[2]; if (dx * dx + dz * dz > PAX.BOARD * PAX.BOARD) return fail('อยู่ไกลจากรถเกินไป');
-  const used = new Set(paxOf(o).map(p => p.ride.seat)); let seat = 1; while (seat <= PAX.MAX && used.has(seat)) seat++; if (seat > PAX.MAX) return fail('ที่นั่งเต็มแล้ว');
+  const used = new Set(paxOf(o).map(p => p.ride.seat)); let seat = 1; while (seat <= PAX.MAX && used.has(seat)) seat++; const maxSeat = BIKE_T.has(o.st.c[0]) ? 1 : PAX.MAX; if (seat > maxSeat) return fail(maxSeat === 1 ? 'มอเตอร์ไซค์ซ้อนได้แค่ 1 คน' : 'ที่นั่งเต็มแล้ว');
   c.ride = { o, car: o.car, seat }; c.st.f = (c.st.f | 0) | 128; send(c, { t: 'rq', ok: 1, o: o.id, n: o.name, seat, car: o.car }); paxSend(o); taxiOnBoard(c, o); log('* ride', c.name, '->', o.name, 'seat', seat);
 }
 function rideCheck() {
@@ -811,7 +811,7 @@ function command(c, text) {
 // ---------------------------------------------------------------- tick: snapshots, ping, world clock, weather
 let tickN = 0, secN = 0, rosterDirty = false;
 setInterval(() => {
-  tickN++; rideCheck(); const arr = []; for (const c of clients.values()) if (c.st && c.dirty) { const s = c.st, o = [c.id].concat(s.p); o.push(s.f, s.w); if (s.c) o.push(s.c); arr.push(o); c.dirty = false; c.snapped = true; }
+  tickN++; rideCheck(); const arr = []; for (const c of clients.values()) if (c.st && c.dirty) { const s = c.st, o = [c.id].concat(s.p); o.push(s.f, s.w); if (s.c) o.push(s.c); else if (c.ride) o.push(null, c.ride.o.id); arr.push(o); c.dirty = false; c.snapped = true; }
   if (arr.length) { const msg = JSON.stringify({ t: 'snap', p: arr }); for (const c of clients.values()) { if (arr.length === 1 && arr[0][0] === c.id) continue; send(c, msg); } } // the receiver ignores its own entry
 }, Math.round(1000 / cfg.tickHz));
 setInterval(() => { // 1 Hz: ping probes, idle kick, weather
