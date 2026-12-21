@@ -51,11 +51,15 @@ const Store = {
 Store.load();
 // weapon reset epoch: every account remembers the epoch it was last "cleaned" at. Raising WEAPON_EPOCH (env) or running /clearguns takes all
 // weapons from every account -- online players at once, offline / vault-restored accounts at their next login. State file keeps the live value on disk hosts.
+// ---- vehicle speed multipliers set by admins (/speed): g = all vehicles, t = per vehicle type or group ("car" / "bike"). Sent to every client in the world message.
+const SPD = { g: 1, t: {} }; const SPD_MIN = 0.2, SPD_MAX = 5;
+function loadSpeed(o) { try { if (typeof o.g === 'number' && isFinite(o.g)) SPD.g = clamp(o.g, SPD_MIN, SPD_MAX); if (o.t && typeof o.t === 'object') for (const k of Object.keys(o.t).slice(0, 64)) if (/^[a-z0-9_]{2,24}$/.test(k) && typeof o.t[k] === 'number' && isFinite(o.t[k])) SPD.t[k] = clamp(o.t[k], SPD_MIN, SPD_MAX); } catch (e) { } }
+if (E.VEHICLE_SPEED && isFinite(parseFloat(E.VEHICLE_SPEED))) SPD.g = clamp(parseFloat(E.VEHICLE_SPEED), SPD_MIN, SPD_MAX);
 const STATE_FILE = path.join(cfg.dataDir, 'state.json');
-try { const st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); if (st && st.weaponEpoch > cfg.weaponEpoch) cfg.weaponEpoch = st.weaponEpoch | 0; } catch (e) { }
+try { const st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); if (st && st.weaponEpoch > cfg.weaponEpoch) cfg.weaponEpoch = st.weaponEpoch | 0; if (st && st.speed) loadSpeed(st.speed); } catch (e) { }
 // guns are sold only in the gun shop now: this built-in floor strips every account's weapons once (at its next login / at start-up), whatever WEAPON_EPOCH says
 const WEAPON_FLOOR = 20261212; if (cfg.weaponEpoch < WEAPON_FLOOR) cfg.weaponEpoch = WEAPON_FLOOR;
-function saveState() { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ weaponEpoch: cfg.weaponEpoch })); } catch (e) { } }
+function saveState() { try { fs.writeFileSync(STATE_FILE, JSON.stringify({ weaponEpoch: cfg.weaponEpoch, speed: SPD })); } catch (e) { } }
 function stripWeapons(u) { const p = u.profile, n = p.weapons && typeof p.weapons === 'object' ? Object.keys(p.weapons).length : 0; p.weapons = {}; p.cur = 'fists'; u.wEpoch = cfg.weaponEpoch; Store.mark(); return n; }
 function epochCheck(u) { if ((u.wEpoch | 0) < cfg.weaponEpoch) { const n = stripWeapons(u); log('~ weapons removed (epoch ' + cfg.weaponEpoch + ') from', u.name, '(' + n + ')'); return true; } return false; }
 for (const k in Store.db.users) epochCheck(Store.db.users[k]);
@@ -110,12 +114,27 @@ function tryRestore(key, pass, vault, stamp) { // recreate a forgotten account f
 // Money, bag contents and cars are all valued together ("net worth"); net worth may only rise as fast as a human could plausibly earn it.
 const RP_RATE = 200, RP_BANK = 100000; // $/s allowance, banked burst
 const rpClamp = (v, a, b, d) => (typeof v === 'number' && isFinite(v)) ? clamp(v, a, b) : d;
+// ---- car tuning (mods): per owned car { e,t,w,b,y,s,n: level, f,h,k: option index, u: 0 = none else 0x1000000|rgb }. Levels are clamped to the catalogue; the paid value counts as net worth (rpWorth) so mods cannot be invented for free.
+const MODK = ['e', 't', 'w', 'b', 'y', 's', 'n'], MODSEL = ['f', 'h', 'k'];
+function cleanMods(m) {
+  const r = {}; if (!m || typeof m !== 'object') return r;
+  for (const k of MODK) { const n = RPD.mods[k].lv.length, v = Math.floor(rpClamp(m[k], 0, n, 0)); if (v) r[k] = v; }
+  for (const k of MODSEL) { const n = RPD.mods[k].lv.length - 1, v = Math.floor(rpClamp(m[k], 0, n, 0)); if (v) r[k] = v; }
+  const u = Math.floor(rpClamp(m.u, 0, 0x1ffffff, 0)); if (u >= 0x1000000) r.u = u; if (m.q) r.q = 1;
+  return r;
+}
+function modValue(t, m) {
+  if (!m) return 0; const P = RPD.cars[t].price; let v = 0;
+  for (const k of MODK) for (let i = 0; i < (m[k] | 0); i++) v += RPD.mods[k].lv[i].pct * P;
+  for (const k of MODSEL) if (m[k]) v += RPD.mods[k].lv[m[k]].pct * P;
+  if (m.u) v += RPD.mods.u.pct * P; return v;
+}
 function cleanRP(o, old) {
   const r = emptyRP(); if (!o || typeof o !== 'object') return old || r;
   if (o.inv && typeof o.inv === 'object') for (const k of Object.keys(o.inv)) { const it = RPD.items[k]; if (!it) continue; const n = Math.floor(rpClamp(o.inv[k], 0, 9999, 0)); if (n > 0) r.inv[k] = it.unique ? 1 : n; }
   let wt = 0, cap = RPD.bag.base; for (const k in r.inv) { wt += RPD.items[k].w * r.inv[k]; if (RPD.items[k].bag) cap += RPD.items[k].bag; }
   if (wt > cap + 15) return null; // more than the bag can physically hold
-  if (Array.isArray(o.cars)) { const ids = new Set(); for (const c of o.cars.slice(0, 12)) { if (!c || !RPD.cars[c.t]) continue; let id = Math.floor(rpClamp(c.id, 1, 1e9, 0)); if (!id || ids.has(id)) continue; ids.add(id); r.cars.push({ id, t: c.t, c: Math.floor(rpClamp(c.c, 0, 0xffffff, 0xffffff)), hp: rpClamp(c.hp, 0, 100, 100), wr: c.wr ? 1 : 0 }); } }
+  if (Array.isArray(o.cars)) { const ids = new Set(); for (const c of o.cars.slice(0, 12)) { if (!c || !RPD.cars[c.t]) continue; let id = Math.floor(rpClamp(c.id, 1, 1e9, 0)); if (!id || ids.has(id)) continue; ids.add(id); r.cars.push({ id, t: c.t, c: Math.floor(rpClamp(c.c, 0, 0xffffff, 0xffffff)), hp: rpClamp(c.hp, 0, 100, 100), wr: c.wr ? 1 : 0, m: cleanMods(c.m) }); } }
   r.xp = Math.floor(rpClamp(o.xp, 0, 1e7, 0)); r.card = Math.floor(rpClamp(o.card, 0, 3, 0)); r.st = o.st ? 1 : 0;
   if (Array.isArray(o.n)) r.n = [0, 1, 2].map(i => Math.round(rpClamp(o.n[i], 0, 100, 100)));
   r.seq = Math.floor(rpClamp(o.seq, 1, 1e9, 1)); for (const c of r.cars) r.seq = Math.max(r.seq, c.id + 1);
@@ -125,7 +144,7 @@ function cleanRP(o, old) {
   if (old && old.st) r.st = 1; // the starter pack can be claimed once per account
   return r;
 }
-function rpWorth(rp, money) { let v = money; for (const k in rp.inv) v += RPD.items[k].p * rp.inv[k]; for (const c of rp.cars) v += RPD.cars[c.t].price * RPD.carResale; return v; }
+function rpWorth(rp, money) { let v = money; for (const k in rp.inv) v += RPD.items[k].p * rp.inv[k]; for (const c of rp.cars) v += (RPD.cars[c.t].price + modValue(c.t, c.m)) * RPD.carResale; return v; }
 // ---- FASHION HOUSE: skins + wearables. 'o' = ids the account owns, 's' = skin worn (null = CJ), 'e' = { slot: item id } worn.
 // Ownership can only grow; every id must exist in the catalogue; the catalogue value of what a client claims counts as net worth (see sanitizeProfile),
 // so something the account did not pay for is treated as invented income and clamped like any other.
@@ -312,7 +331,7 @@ const clients = new Map(); let nextId = 1;
 const world = { t0: Date.now(), hour0: cfg.startHour, rain: 0, rainTarget: 0, nextWeather: Date.now() + 120000, hourOverride: null };
 function worldHour() { return (world.hour0 + (Date.now() - world.t0) / 1000 * 24 / cfg.daySec) % 24; }
 function setHour(h) { world.hour0 = h; world.t0 = Date.now(); }
-function worldMsg() { return JSON.stringify({ t: 'world', h: +worldHour().toFixed(3), rain: world.rainTarget }); }
+function worldMsg() { return JSON.stringify({ t: 'world', h: +worldHour().toFixed(3), rain: world.rainTarget, sp: SPD }); }
 function send(c, o) { if (c.ws.readyState === 1) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { } } }
 function bcast(o, except) { const s = typeof o === 'string' ? o : JSON.stringify(o); for (const c of clients.values()) if (c !== except) send(c, s); }
 function sys(text, to) { const m = { t: 'chat', id: 0, name: '', m: text, sys: 1 }; if (to) send(to, m); else bcast(m); }
@@ -334,7 +353,7 @@ function addClient(ws, u, key, ip, adm) {
   const c = { id: nextId++, ws, u, key, name: u.name, ip, st: null, car: null, alive: true, protUntil: Date.now() + cfg.spawnProtectSec * 1000, ping: 0, pgN: 0, pgT: 0, bucket: 200, bt: Date.now(), lastChat: 0, chatN: [], lastFire: 0, hitBank: 40, hitT: Date.now(), lastHurtBy: null, lastSave: 0, joined: Date.now(), muted: false, dirty: false, lastSeen: Date.now() };
   if (adm) c.admin = true;
   clients.set(c.id, c); online.set(key, c);
-  send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget } });
+  send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget, sp: SPD } });
   send(c, inboxOf(u)); if (pendTotal(u) > 0) send(c, { t: 'pend', a: pendTotal(u) });
   if (adm) { send(c, { t: 'adm', on: 1 }); log('* admin login for', c.name); }
   rosterDirty = true; bcast({ t: 'join', p: pub(c) }, c); sys('➜ ' + c.name + ' เข้าร่วมเกม'); log('+ join', c.name, '(' + clients.size + ')');
@@ -776,7 +795,7 @@ function command(c, text) {
       if (!crypto.timingSafeEqual(h(arg), h(cfg.adminCode))) { fail(k, 5, 300000); log('! wrong admin code from', c.name, c.ip); return sys('รหัสแอดมินไม่ถูกต้อง', c); }
       c.admin = true; send(c, { t: 'adm', on: 1 }); log('* admin mode ON for', c.name); return sys('✔ เปิดโหมดแอดมินแล้ว (ใช้ได้จนกว่าจะออกจากเกม) — พิมพ์ /help ดูคำสั่ง', c);
     }
-    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · /fine ชื่อ จำนวน (ตำรวจเข้าเวร) · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /career ชื่อ police|doctor|mechanic|none · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /tp x z · /tp ชื่อ (วาร์ปไปหาผู้เล่น) · /bring ชื่อ (ดึงผู้เล่นมาหาตัว) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
+    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · /fine ชื่อ จำนวน (ตำรวจเข้าเวร) · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /career ชื่อ police|doctor|mechanic|none · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /speed [รุ่นรถ|car|bike] ตัวคูณ · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /tp x z · /tp ชื่อ (วาร์ปไปหาผู้เล่น) · /bring ชื่อ (ดึงผู้เล่นมาหาตัว) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
   }
   if (!isAdmin) return sys('ไม่รู้จักคำสั่ง (พิมพ์ /help)', c);
   switch (cmd.toLowerCase()) {
@@ -801,6 +820,13 @@ function command(c, text) {
     case 'spawn': { const key = String(arg.split(/\s+/)[0] || '').toLowerCase(); if (!/^[a-z0-9_]{2,24}$/.test(key)) return sys('ใช้: /spawn รุ่นรถ เช่น /spawn ratel หรือ /spawn sedan (ดูรายชื่อในแผงแอดมิน แท็บ 🚗 เสกรถ)', c); log('* spawn', key, 'by', c.name); return send(c, { t: 'spawn', k: key }); }
     case 'tp': case 'warp': return tpCmd(c, false, arg);
     case 'bring': case 'tphere': return tpCmd(c, true, arg);
+    case 'speed': { // /speed · /speed 1.5 (everything) · /speed <type|car|bike> 2 · /speed reset  — multiplies the top speed and acceleration of vehicles
+      const a = arg.split(/\s+/).filter(Boolean), show = () => 'ความเร็วรถ: ทั้งเกม ×' + SPD.g + (Object.keys(SPD.t).length ? ' · เฉพาะรุ่น ' + Object.keys(SPD.t).map(k => k + ' ×' + SPD.t[k]).join(', ') : '') + '  (ช่วง ' + SPD_MIN + '–' + SPD_MAX + ')';
+      if (!a.length) return sys(show(), c);
+      if (a[0].toLowerCase() === 'reset') { SPD.g = 1; SPD.t = {}; }
+      else if (a.length === 1) { const x = parseFloat(a[0]); if (!isFinite(x)) return sys('ใช้: /speed 1.5 · /speed รุ่นรถ|car|bike 2 · /speed รุ่นรถ off · /speed reset', c); SPD.g = +clamp(x, SPD_MIN, SPD_MAX).toFixed(2); }
+      else { const k = a[0].toLowerCase(); if (!/^[a-z0-9_]{2,24}$/.test(k)) return sys('ชื่อรุ่นรถไม่ถูกต้อง', c); if (a[1].toLowerCase() === 'off' || a[1] === '1') delete SPD.t[k]; else { const x = parseFloat(a[1]); if (!isFinite(x)) return sys('ใช้: /speed รุ่นรถ 2', c); if (Object.keys(SPD.t).length >= 40 && !(k in SPD.t)) return sys('ตั้งค่าเฉพาะรุ่นได้สูงสุด 40 รายการ', c); SPD.t[k] = +clamp(x, SPD_MIN, SPD_MAX).toFixed(2); } }
+      saveState(); bcast(worldMsg()); log('~ vehicle speed', JSON.stringify(SPD), 'by', c.name); return sys('✔ ' + show(), c); }
     case 'say': return sys('📢 ' + arg);
     case 'time': { const h = parseFloat(arg); if (isFinite(h)) { setHour(((h % 24) + 24) % 24); bcast(worldMsg()); } return; }
     case 'rain': { const r = clamp(parseFloat(arg) || 0, 0, 1); world.rainTarget = r; world.nextWeather = Date.now() + 240000; bcast(worldMsg()); return; }
