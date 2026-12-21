@@ -6234,6 +6234,7 @@ function ensureCarMats() {
   CarMat.glass = new THREE.MeshStandardMaterial({ color: 0x0a1018, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.8 });
   CarMat.trim = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.6, metalness: 0.15, envMapIntensity: 0.7 });
   CarMat.head = new THREE.MeshStandardMaterial({ color: 0xdfe6f0, emissive: 0xfff2d0, emissiveIntensity: 0.1, roughness: 0.1, metalness: 0.2 });
+  CarMat.headOn = CarMat.head.clone(); CarMat.headOn.emissiveIntensity = 2.6; CarMat.headOn.color.set(0xffffff);
   CarMat.wheel = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.55, metalness: 0.5, envMapIntensity: 1.0, side: THREE.DoubleSide });
   CarMat.plate = new THREE.MeshStandardMaterial({ color: 0xf0f0e8, roughness: 0.5 });
   CarMat.lightbarR = new THREE.MeshBasicMaterial({ color: 0xff2020 }); CarMat.lightbarB = new THREE.MeshBasicMaterial({ color: 0x2a5cff });
@@ -6577,7 +6578,7 @@ class Car {
     }
     this.skidding = anySlip;
     // lights
-    const on = night > 0.3 && (this.mode !== 'parked' && this.engineOn || this.forceLights); this.lights = on; this.headMat === CarMat.head;
+    const on = night > 0.3 && (this.mode !== 'parked' && this.engineOn || this.forceLights); this.lights = on; if (on !== this._lampOn) { this._lampOn = on; this.setLamp(on); } if (this.pool.material !== CarMat.pool) this.pool.material.opacity = CarMat.pool.opacity;
     this.pool.visible = on && near && !this.wreck; if (this.pool.visible) { this.pool.position.set(0, 0.06, T.L / 2 + 7); }
     if (this.sigL || this.sigR || this.sigM) this.updateSignals();
     const br = this.brake > 0.1 || (this.reverse && false); this.tailMat.emissiveIntensity = br ? 2.2 : (on ? 0.9 : 0.25);
@@ -7028,6 +7029,11 @@ Car.prototype.applyTune = function (m) {
   this.tune = TuneLib.clean(m); this.calcK(); this.applyLook();
 };
 
+// headlights on / off: swap the lamp meshes between the shared dim and bright materials (a custom-colour car just changes its own emissive)
+Car.prototype.setLamp = function (on) {
+  if (this.headCustom) this.headMat.emissiveIntensity = on ? 1.2 : 0.35; else this.headMat = on ? CarMat.headOn : CarMat.head;
+  const hm = this.headMat, set = o => { if (o.isMesh) o.material = hm; }; if (this.mLamp) { if (this.mLamp.isMesh) set(this.mLamp); else this.mLamp.traverse(set); }
+};
 // ---- look: paint finish, bike tint, window tint, headlight colour, underglow
 Car.FINISH = [null, { metalness: 0.95, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.3 }, { metalness: 0.08, roughness: 0.88, clearcoat: 0, clearcoatRoughness: 0.5, envMapIntensity: 0.4 },
   { metalness: 0.55, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5 }, { metalness: 1, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 2.2 }];
@@ -7042,10 +7048,12 @@ Car.prototype.applyLook = function () {
     const set = o => { if (!o.isMesh) return; if (!o._gm0) o._gm0 = o.material; if (kk === 0) { o.material = o._gm0; return; } if (!o._gm1) { o._gm1 = o._gm0.clone(); } o._gm1.color.copy(o._gm0.color).multiplyScalar(f); if (o._gm0.transparent) o._gm1.opacity = Math.min(1, o._gm0.opacity + add); o.material = o._gm1; };
     if (this.mGlass.isMesh) set(this.mGlass); else this.mGlass.traverse(set);
   }
-  // headlights
+  // headlights: custom colour = this car's own material (and light pool); default = the shared off / on materials, swapped by setLamp
   if (this.mLamp && !T.bike) {
-    const hx = RPD.mods.h.hex[m.h | 0] || 0xffffff; if (!(m.h | 0)) { if (this.headMat !== CarMat.head) { this.headMat = CarMat.head; this.mLamp.traverse(o => { if (o.isMesh) o.material = CarMat.head; }); if (this.mLamp.isMesh) this.mLamp.material = CarMat.head; } }
-    else { if (this.headMat === CarMat.head) this.headMat = CarMat.head.clone(); this.headMat.color.setHex(hx); this.headMat.emissive.setHex(hx); this.headMat.emissiveIntensity = 0.55; this.mLamp.traverse(o => { if (o.isMesh) o.material = this.headMat; }); if (this.mLamp.isMesh) this.mLamp.material = this.headMat; }
+    const hi = m.h | 0, hx = RPD.mods.h.hex[hi] || 0xffffff;
+    if (!hi) { if (this.headCustom) { this.headCustom = false; this.headMat = CarMat.head; this.pool.material = CarMat.pool; } }
+    else { if (!this.headCustom) { this.headCustom = true; this.headMat = CarMat.head.clone(); this.pool.material = CarMat.pool.clone(); } this.headMat.color.setHex(hx); this.headMat.emissive.setHex(hx); this.pool.material.color.setHex(hx); }
+    this._lampOn = undefined;
   }
   // neon underglow: one additive quad on the ground that follows the car's yaw (no real light, so no shader recompiles)
   if (m.u) { const col = m.u & 0xffffff; if (!this.glow) { Car._glowGeo = Car._glowGeo || (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-PI / 2); return g; })(); Car._glowTex = Car._glowTex || makeTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,0.0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.65)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
@@ -11540,6 +11548,7 @@ function sim(dt) {
   for (const c of Cars) if (!c.wreck && c.y < -1.2 && c.root.visible) { FX.splash(c.x, 0.1, c.z); Sound.splash(); c.damage(999, 0, 0); }
   updateCamera(dt); camFwdUpdate();
   Game.focus = camera.position; Game.fx = new THREE.Vector3(P.car ? P.car.x : P.x, 0, P.car ? P.car.z : P.z); updateAtmos(dt, Game.fx); updateRain(dt);
+  CarMat.pool.opacity = 0.85 * clamp((Atmos.nightF - 0.3) / 0.4, 0, 1); // headlight pools on the road fade in at dusk (shared material, one value for every car)
   for (const c of Cars) c.update(dt, camera.position, Atmos.nightF);
   for (const a of Actors) { const isBk = c => c && c.T && c.T.bike, role = isBk(a.car) || isBk(a.rcar) ? null : 'pax', bc = isBk(a.car) ? a.car : isBk(a.rcar) ? a.rcar : isBk(a.ride) ? a.ride : isBk(a.paxCar) ? a.paxCar : null; if (bc && !a.human.hidden) { const pp = Ride.place(bc, a.human, role); a.human.x = pp[0]; a.human.y = pp[1]; a.human.z = pp[2]; a.human.h = bc.h; if (a.x !== undefined && a.rcar) { a.x = pp[0]; a.y = pp[1]; a.z = pp[2]; } } const gr = a.human.group; if (bc && !a.human.hidden) { gr.rotation.order = 'YXZ'; gr.rotation.z = bc.body.rotation.z; a.human._rolled = true; } else if (a.human._rolled) { gr.rotation.z = 0; gr.rotation.order = 'XYZ'; a.human._rolled = false; } a.human.update(dt, camera.position); }
   // audio
