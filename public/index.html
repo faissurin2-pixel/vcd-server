@@ -6815,13 +6815,14 @@ const BIKE_SPECS = {
   giorno: { name: 'Giorno (สกู๊ตเตอร์)', snd: 'giorno', pose: 'relaxed', pelvis: [0, 0.86, -0.22], grip: [0.30, 0.92, 0.40], ankle: [0.19, 0.38, -0.10], lamp: [0, 0.95, 0.56], tail: [0, 0.56, -0.74] },
   serpico: { name: 'Serpico (สปอร์ต)', snd: 'serpico', pose: 'sport', pelvis: [0, 0.736, -0.232], grip: [0.34, 0.650, 0.460], ankle: [0.2, 0.314, -0.152], lamp: [0, 0.592, 0.775], tail: [0, 0.584, -1.006] },
   wave110i: { name: 'Wave 110i', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.720, -0.315], grip: [0.25, 0.99, 0.30], ankle: [0.22, 0.279, -0.031], lamp: [0, 0.962, 0.538], tail: [0, 0.668, -1.003] },
-  wave125i: { name: 'Wave 125i', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.781, -0.298], grip: [0.26, 0.951, 0.365], ankle: [0.26, 0.305, -0.020], lamp: [0, 0.944, 0.590], tail: [0, 0.752, -0.877] },
+  wave125i: { name: 'Wave 125i', snd: 'wave', pose: 'upright', arm: 1.12, pelvis: [0, 0.781, -0.298], grip: [0.26, 0.951, 0.365], ankle: [0.26, 0.305, -0.020], lamp: [0, 0.944, 0.590], tail: [0, 0.752, -0.877] },
   wave125: { name: 'Wave 125 ดำ', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.803, -0.289], grip: [0.31, 0.915, 0.27], ankle: [0.2, 0.260, -0.116], lamp: [0, 0.873, 0.452], tail: [0, 0.662, -0.981] },
 };
 // pose presets: body lean (rad, from the .ifp: giornor spine chain ≈ -34° net, serpico ≈ -36° incl. head) scaled down to what the IK needs; 'sport' is for the Serpico once its GLB is supplied
 const PAX_Z = { wave110: -0.55, wave110i: -0.56, wave125: -0.62, wave125i: -0.60, giorno: -0.62, serpico: -0.62 }, PAX_Y = { wave110: 0.74, wave110i: 0.70, wave125: 0.77, wave125i: 0.76, giorno: 0.81, serpico: 0.71 }; // pillion seat anchor (bike frame, m)
 const BIKE_POSES = { // degrees of forward pitch per bone, read from the supplied GTA .ifp (BIKEs_Ride: Spine / Spine1 / Neck local pitch, sign flipped to 'forward = +'); head is set to look ahead
   relaxed: { src: 'ท่าขับgiornor.ifp', s1: 34.1, s2: -11.0, s3: 0, neck: -19.8, gaze: 12 },
+  upright: { src: 'rider-pose-kit gio still (more upright torso)', s1: 20, s2: -9, s3: 0, neck: -14, gaze: 8 },
   pax: { src: 'pillion', s1: 10, s2: -6, s3: 0, neck: -8, gaze: 6 },
   sport: { src: 'ท่าขับSerpico.ifp', s1: 15.9, s2: -13.0, s3: 0, neck: -19.7, gaze: 12 },
 };
@@ -6912,6 +6913,7 @@ const Ride = {
     AnimLib.clips[nm] = clip; AnimLib.U[nm] = new THREE.AnimationClip(nm + '_U', 1, up); AnimLib.L[nm] = new THREE.AnimationClip(nm + '_L', 1, lo);
     if (!role) this.P0 = P0.clone(); return true;
   },
+  armScale(B, k, H) { for (const s of ['l', 'r']) { if (B['upperarm_' + s]) B['upperarm_' + s].scale.setScalar(k); if (B['lowerarm_' + s]) B['lowerarm_' + s].scale.setScalar(k); if (B['hand_' + s]) B['hand_' + s].scale.setScalar(1 / (k * k)); } H._armK = k === 1 ? 0 : k; },
   bones(root) {
     const B = {}; root.traverse(o => { if (o.isBone) B[o.name] = o; }); const need = ['pelvis', 'spine_01', 'Head', 'neck_01']; for (const s of ['l', 'r']) need.push('thigh_' + s, 'calf_' + s, 'foot_' + s, 'ball_' + s, 'upperarm_' + s, 'lowerarm_' + s, 'hand_' + s);
     return need.every(n => B[n]) ? B : null;
@@ -6923,6 +6925,7 @@ const Ride = {
     const root = H.animRoot; let B = H._rb; if (!B || H._rbRoot !== root) { B = H._rb = this.bones(root); H._rbRoot = root; H._rc = null; } if (!B) return;
     const V = THREE.Vector3, Q = THREE.Quaternion; const PQ = this.poseQ && this.poseQ[ck]; if (!PQ) return; // the mixer only rewrites a bone when the clip value changes, so start every frame from the clean clip pose
     if (!H._rp0) H._rp0 = B.pelvis.position.clone(); for (const [n, q] of PQ) if (B[n]) B[n].quaternion.copy(q);
+    this.armScale(B, !role && S.arm || 1, H); // upright poses need longer arms to reach the bars (uniform scale; the hand is counter-scaled)
     H.group.position.set(H.x, H.y, H.z); H.group.rotation.y = H.h; // (Human.update sets these after the animation step; the IK needs this frame's transform now)
     car.root.updateMatrixWorld(true); H.pivot.updateWorldMatrix(true, true);
     const bw = car.body.matrixWorld, bq = car.body.getWorldQuaternion(new Q()), tw = p => new V(p[0], p[1], p[2]).applyMatrix4(bw), dw = v => v.clone().applyQuaternion(bq), LAT = new V(1, 0, 0).applyQuaternion(bq);
@@ -7489,7 +7492,7 @@ Human.prototype._animUpdate = function (dt, force) {
   } else this.ov = null;
   this._lastAtk = this.attackT; this._lastKick = this.kickT; this._lastRel = this.reloadT; this._lastHit = this.hitT; if (this.ov) this.ov.t += dt;
   this.mixer.update(dt);
-  if (this.sit > 0.5 && this.driving && this.ridePose && this._rideCar && typeof Ride !== 'undefined') { try { Ride.apply(this); } catch (e) { if (!Ride._warned) { Ride._warned = 1; console.warn('ride fit failed', e); } } } else if (this._rc) { this._rc = null; if (this._rp0 && this._rb && this._rb.pelvis) this._rb.pelvis.position.copy(this._rp0); this._rp0 = null; }
+  if (this.sit > 0.5 && this.driving && this.ridePose && this._rideCar && typeof Ride !== 'undefined') { try { Ride.apply(this); } catch (e) { if (!Ride._warned) { Ride._warned = 1; console.warn('ride fit failed', e); } } } else if (this._rc) { this._rc = null; if (this._armK && this._rb && typeof Ride !== 'undefined') Ride.armScale(this._rb, 1, this); if (this._rp0 && this._rb && this._rb.pelvis) this._rb.pelvis.position.copy(this._rp0); this._rp0 = null; }
 };
 
 // ---- 06a_nav_traffic.js
