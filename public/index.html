@@ -6936,9 +6936,21 @@ const Ride = {
       for (const s of ['l', 'r']) { const sg = s === 'l' ? 1 : -1, ank = tw([S.ankle[0] * sg, S.ankle[1], S.ankle[2]]), gr = tw([S.grip[0] * sg, S.grip[1], S.grip[2]]);
         two(B['thigh_' + s], B['calf_' + s], B['foot_' + s], ank, dw(new V(0.25 * sg, 0.1, 1)));
         aim(B['foot_' + s], B['ball_' + s], ank.clone().add(dw(new V(0, -0.025, 0.14))));
-        two(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], gr, dw(new V(0.45 * sg, -1, -0.25))); }
+        if (role) two(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], gr, dw(new V(0.45 * sg, -1, -0.25)));
+        else { const wr = wristT(sg); two(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], wr, dw(new V(0.45 * sg, -1, -0.25))); holdGrip(s, sg, wr); } }
     };
-    const gripW = s => tw([S.grip[0] * s, S.grip[1], S.grip[2]]);
+    // S.grip is the centre of the rubber grip; the wrist sits behind and a little above it so the palm lies on the grip with the fingers wrapped round it
+    const fwdW = dw(new V(0, 0, 1)).normalize(), upW = dw(new V(0, 1, 0)).normalize();
+    const wristT = sg => tw([S.grip[0] * sg, S.grip[1], S.grip[2]]).addScaledVector(fwdW, -(S.palm !== undefined ? S.palm : 0.085)).addScaledVector(upW, S.palmUp !== undefined ? S.palmUp : 0.03);
+    const holdGrip = (s, sg, wr) => {
+      const h = B['hand_' + s], mid = B['middle_01_' + s], idx = B['index_01_' + s], pk = B['pinky_01_' + s]; if (!h || !mid || !idx || !pk) return;
+      aim(h, mid, wp(h).add(fwdW).addScaledVector(upW, -0.25)); // fingers point forward, slightly down
+      const ax = wp(mid).sub(wp(h)).normalize(), cur = wp(idx).sub(wp(pk)), want = LAT.clone().multiplyScalar(-sg); // knuckle line: pinky outside, index inside
+      const prj = v => v.clone().sub(ax.clone().multiplyScalar(v.dot(ax))).normalize(), a = prj(cur), b = prj(want); const ang = Math.atan2(ax.dot(a.clone().cross(b)), a.dot(b)); rotA(h, ax, ang);
+      for (const f of ['index', 'middle', 'ring', 'pinky']) { let k = 0; for (const [n, d] of [['01', 55], ['02', 70], ['03', 45]]) { const b2 = B[f + '_' + n + '_' + s]; if (b2) rotA(b2, LAT, d * Math.PI / 180); k++; } }
+      const th = B['thumb_01_' + s]; if (th) rotA(th, LAT, 25 * Math.PI / 180);
+    };
+    const gripW = s => role ? tw([S.grip[0] * s, S.grip[1], S.grip[2]]) : wristT(s);
     const lean = (extra) => { if (extra > 0) { rotA(B.pelvis, LAT, extra); rotA(B.Head, LAT, -extra * 0.8); } };
     const reach = () => wp(B.upperarm_l).distanceTo(wp(B.lowerarm_l)) + wp(B.lowerarm_l).distanceTo(wp(B.hand_l));
     if (!cal) { // ---- calibrate once
