@@ -6328,7 +6328,7 @@ class Car {
     this.x = x; this.z = z; this.h = h; this.y = groundY(x, z); this.vy = 0; this.u = 0; this.v = 0; this.r = 0; this.vx = 0; this.vz = 0; this.ax = 0; this.ay = 0;
     this.delta = 0; this.steerIn = 0; this.throttle = 0; this.brake = 0; this.hand = false; this.horn = false;
     this.gear = 0; this.rpm = T.idle; this.shift = 0; this.reverse = false;
-    this.pitch = 0; this.pitchV = 0; this.roll = 0; this.rollV = 0; this.bounce = 0; this.bounceV = 0; this.air = false;
+    this.pitch = 0; this.pitchV = 0; this.wh = 0; this.whV = 0; this.tuck = 0; this.wheelieIn = false; this.tuckIn = false; this.roll = 0; this.rollV = 0; this.bounce = 0; this.bounceV = 0; this.air = false;
     this.health = 100; this.dead = false; this.burn = 0; this.dent = null; this.wreck = false; this.fireT = 0;
     this.driver = null; this.mode = 'parked'; this.lights = false; this.engineOn = false; this.doorOpen = 0; this.doorTarget = 0;
     this.wheelSpin = 0; this.slipF = 0; this.slipR = 0; this.wheelPos = []; this.prevW = [null, null, null, null]; this.age = 0; this.siren = false; this.sirenT = 0; this.mass = T.mass; this.paintCol = new THREE.Color(colorHex).convertSRGBToLinear();
@@ -6368,7 +6368,7 @@ class Car {
     scene.add(root);
   }
   sync() {
-    const r = this.root; r.position.set(this.x, this.y + this.bounce, this.z); r.rotation.order = 'YXZ'; r.rotation.set(0, this.h, 0); this.body.rotation.order = 'YXZ'; { const k = this.T.model ? 0.5 : 1; this.body.rotation.set((this.pitch + (this.groundPitch || 0)) * k, 0, this.T.bike ? -(this.bikeLean || 0) : this.roll * k * (this.K ? this.K.lt : 1)); }
+    const r = this.root; r.position.set(this.x, this.y + this.bounce, this.z); r.rotation.order = 'YXZ'; r.rotation.set(0, this.h, 0); this.body.rotation.order = 'YXZ'; { const k = this.T.model ? 0.5 : 1; this.body.rotation.set((this.pitch + (this.groundPitch || 0)) * k - (this.wh || 0), 0, this.T.bike ? -(this.bikeLean || 0) : this.roll * k * (this.K ? this.K.lt : 1)); if (this.T.bike) { const w = this.wh || 0; this.body.position.set(0, this.T.b * Math.sin(w), -this.T.b * (1 - Math.cos(w))); } } // wheelie: the whole bike pivots about the rear tyre contact
     r.updateMatrixWorld(true);
   }
   // -------------------------------------------------------------- driving
@@ -6429,7 +6429,7 @@ class Car {
     let Fx_f = drF + brakeDir * brF, Fx_r = drR + brakeDir * brR;
     if (Math.abs(u) < 0.3 && brk > 0 && thr === 0) { Fx_f = Fx_r = 0; }
     // drag
-    const Fdrag = (0.5 * 1.2 * T.cd * T.area * u * absU + 0.015 * m * G * Math.sign(u) * Math.min(1, absU / 1.5) + (this.surfaceDrag || 0) * u * m * 0.5) / K.kv; // (/kv: admin speed scaling — a car at kv x the speed feels the same resistance relative to its engine)
+    const Fdrag = (0.5 * 1.2 * T.cd * T.area * (1 - 0.22 * (this.tuck || 0)) * u * absU + 0.015 * m * G * Math.sign(u) * Math.min(1, absU / 1.5) + (this.surfaceDrag || 0) * u * m * 0.5) / K.kv; // (/kv: admin speed scaling — a car at kv x the speed feels the same resistance relative to its engine)
     // spin detection (traction exceeded)
     let spinR = Math.abs(Fx_r) > Dr * 0.97, spinF = Math.abs(Fx_f) > Df * 0.97; Fx_f = clamp(Fx_f, -Df, Df); Fx_r = clamp(Fx_r, -Dr, Dr);
     // handbrake => rear locked
@@ -6459,7 +6459,7 @@ class Car {
     if (T.bike && !this.air && !this.hand && !this.wreck) { // ---- two-wheeler: steer by leaning. Tyres hold the line (no sliding), yaw rate follows the lean, wide at speed, tight when slow
       const au = Math.abs(this.u), sg = this.u >= 0 ? 1 : -1, mu2 = T.mu * K.mu * (this.surfaceMu || 1) * (1 - WETK * (Atmos.wet || 0)) * (0.6 + 0.4 * this.health / 100);
       const rKin = au * Math.tan(0.5) / T.wb, rCap = mu2 * G * 0.5 / Math.max(au, 1.0), rMax = Math.min(rKin, rCap);
-      const rT = this.steerIn * rMax * sg, tau = 0.07 + 0.004 * au;
+      const rT = this.steerIn * rMax * sg * (1 - 0.6 * clamp(this.wh / 0.4, 0, 1)), tau = 0.07 + 0.004 * au;
       this.r = r0b + (rT - r0b) * (1 - Math.exp(-dt / tau));
       this.v = v0b + (T.b * this.r - v0b) * (1 - Math.exp(-20 * dt));
       this.delta = clamp(Math.atan(T.wb * this.r / Math.max(au, 1.5)) * sg, -0.55, 0.55); // handlebar angle follows what the bike is doing (counter-steer is implicit)
@@ -6486,9 +6486,17 @@ class Car {
     this.pitchV += (90 * (ptar - this.pitch) - 11 * this.pitchV) * dt; this.pitch += this.pitchV * dt; this.rollV += (90 * (rtar - this.roll) - 11 * this.rollV) * dt; this.roll += this.rollV * dt;
     this.bounceV += (140 * (0 - this.bounce) - 12 * this.bounceV) * dt; this.bounce += this.bounceV * dt; this.bounce = clamp(this.bounce, -0.25, 0.25);
     if (this.air) this.pitch = damp(this.pitch, 0, 0.5, dt);
+    if (T.bike) { // ---- wheelie (hold ArrowDown + throttle) and tuck (hold ArrowUp): the rider's keys; AI / parked bikes never get them
+      if (this.mode !== 'player') this.wheelieIn = this.tuckIn = false;
+      const ok = this.wheelieIn && this.throttle > 0.25 && !this.reverse && this.u > 2.5 && !this.air && !this.hand && !this.wreck, w0 = this.wh;
+      this.whV += (46 * ((ok ? 0.55 : 0) - this.wh) - 7.5 * this.whV) * dt; this.wh = clamp(this.wh + this.whV * dt, 0, 0.95); if (this.wh <= 0 && this.whV < 0) this.whV = 0;
+      if (w0 > 0.15 && this.wh <= 0.15 && this.whV < -0.4) { this.bounceV -= 0.7; if (this.mode === 'player') Sound.thump(this.x, this.z); } // front wheel touches down
+      this.tuck = damp(this.tuck, (this.tuckIn && this.wh < 0.08 && !this.air) ? 1 : 0, 7, dt);
+    }
     // vertical response to engine shake handled in visuals
   }
   stepWreck(dt) {
+    this.wh = 0; this.whV = 0; this.tuck = 0;
     this.vx *= Math.exp(-0.6 * dt); this.vz *= Math.exp(-0.6 * dt); this.x += this.vx * dt; this.z += this.vz * dt; this.u = Math.hypot(this.vx, this.vz); this.v = 0; this.r *= Math.exp(-0.8 * dt); this.h += this.r * dt;
     const gy = groundY(this.x, this.z); this.vy -= G * dt; this.y += this.vy * dt; if (this.y < gy) { this.y = gy; if (this.vy < -2) { this.vy *= -0.3; Sound.thump(this.x, this.z); } else this.vy = 0; }
     this.speed = this.u;
@@ -6558,6 +6566,7 @@ class Car {
   // -------------------------------------------------------------- visual update
   update(dt, camPos, night) {
     const T = this.T, d2 = (this.x - camPos.x) ** 2 + (this.z - camPos.z) ** 2, near = d2 < 140 * 140; this.root.visible = d2 < Settings.q.carDraw ** 2; if (!this.root.visible && !this.alwaysUpdate) { return; }
+    if (this.mode === 'remote' && T.bike) { this.wh = damp(this.wh, this.whT || 0, 12, dt); this.tuck = damp(this.tuck, this.tuckT || 0, 8, dt); }
     this.sync(); if (T.model) { const tv = d2 < 55 * 55; if (this.mTrim.visible !== tv) this.mTrim.visible = tv; }
     // wheels
     const fx = Math.sin(this.h), fz = Math.cos(this.h), lx = Math.cos(this.h), lz = -Math.sin(this.h); const spinRate = this.wreck ? 0 : this.u / T.R;
@@ -6954,7 +6963,7 @@ const Ride = {
       const th = B['thumb_01_' + s]; if (th) rotA(th, LAT, 25 * Math.PI / 180);
     };
     const gripW = s => role ? tw([S.grip[0] * s, S.grip[1], S.grip[2]]) : wristT(s);
-    const lean = (extra) => { if (extra > 0) { rotA(B.pelvis, LAT, extra); rotA(B.Head, LAT, -extra * 0.8); } };
+    const lean = (extra) => { if (extra !== 0) { rotA(B.pelvis, LAT, extra); rotA(B.Head, LAT, -extra * 0.8); } };
     const reach = () => wp(B.upperarm_l).distanceTo(wp(B.lowerarm_l)) + wp(B.lowerarm_l).distanceTo(wp(B.hand_l));
     if (!cal) { // ---- calibrate once
       let dy = 0, extra = 0; const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -6970,7 +6979,8 @@ const Ride = {
       for (let it = 0; it < 2; it++) { const e = seatErr(); if (e === null) break; dy = clamp(dy + clamp(e, -0.04, 0.04) * 0.9, -0.15, 0.2); reset(); setPelvis(dy); const ex0 = extra; extra = 0; lean(ex0); extra = ex0; setPelvis(dy); } // 3) tiny correction for the lean
       reset(); H._rc = { key: ck, dy, extra }; // bones return to the clip pose; the frame below applies the result
     }
-    const c = H._rc; setPelvis(c.dy); lean(c.extra); setPelvis(c.dy); limbs();
+    const c = H._rc, dyn = (role ? 0 : (car.tuck || 0) * 0.62) - (car.wh || 0) * 0.9; // tuck: chest down onto the tank; wheelie: the rider sits back as the front lifts
+    setPelvis(c.dy); lean(c.extra + dyn); setPelvis(c.dy); limbs();
   },
   ensure(key, role) { const rk = key + (role ? '_pax' : ''); if (this.ready[key] === undefined) this.ready[key] = !!this.build(key); if (role && this.ready[key] && this.ready[rk] === undefined) this.ready[rk] = !!this.build(key, 'pax'); const ok = this.ready[rk !== key && role ? rk : key]; if (ok && !role) { const S = BIKE_SPECS[key], T = CarTypes[key]; T.seat.y = S.pelvis[1] - this.P0.y; T.seat.z = S.pelvis[2] - this.P0.z; } return ok; },
   // put a (local or remote) human on the bike: returns the world position of the human's origin
@@ -8197,7 +8207,9 @@ class Player extends Actor {
   driveControl(dt) {
     const c = this.car, H = this.human, pd = Input.padNow || {}; let st = (Input.down('KeyA') ? 1 : 0) - (Input.down('KeyD') ? 1 : 0); if (pd.lx) st = -pd.lx; // A = left turn = +steer (h increases to the left)
     c.steerIn = damp(c.steerIn, clamp(st, -1, 1), Input.down('KeyA') || Input.down('KeyD') ? 7 : 11, dt);
-    const fw = Math.max(Input.down('KeyW') ? 1 : 0, Input.down('ArrowUp') ? 1 : 0, pd.rt || 0), bk = Math.max(Input.down('KeyS') ? 1 : 0, Input.down('ArrowDown') ? 1 : 0, pd.lt || 0); const u = c.u;
+    const bikeK = !!c.T.bike; // on a motorbike the arrows are ↑ tuck / ↓ wheelie, W/S are throttle/brake
+    c.tuckIn = bikeK && Input.down('ArrowUp'); c.wheelieIn = bikeK && Input.down('ArrowDown'); if (bikeK && !Game._bikeHint) { Game._bikeHint = true; Game.notify('มอเตอร์ไซค์: ↑ หมอบ · ↓ ยกล้อ (ต้องเร่งเครื่องอยู่)', 'info'); }
+    const fw = Math.max(Input.down('KeyW') ? 1 : 0, !bikeK && Input.down('ArrowUp') ? 1 : 0, pd.rt || 0), bk = Math.max(Input.down('KeyS') ? 1 : 0, !bikeK && Input.down('ArrowDown') ? 1 : 0, pd.lt || 0); const u = c.u;
     c.throttle = 0; c.brake = 0;
     if (fw > 0.02 && bk < 0.02) { if (u < -1.5) { c.brake = fw; } else { c.reverse = false; c.throttle = fw; } }
     else if (bk > 0.02 && fw < 0.02) { if (u > 1.5 && !c.reverse) { c.brake = bk; } else { c.reverse = true; c.throttle = bk; } }
@@ -8899,6 +8911,7 @@ const Net = {
       const fl = c[12] | 0; car.x = c[3]; car.y = c[4]; car.z = c[5]; car.h = c[6]; car.pitch = c[7]; car.roll = c[8]; car.u = c[9]; car.v = c[10]; car.delta = c[11]; car.engineOn = !!(fl & 1); car.siren = !!(fl & 2) && !!car.T.police; car.brake = (fl & 8) ? 1 : 0; car.reverse = !!(fl & 16); car.hand = !!(fl & 32); car.horn = !!(fl & 4); car.sigL = !!(fl & 128); car.sigR = !!(fl & 256); car.speed = Math.abs(c[9]); car.r = 0; car.air = false; car.vy = 0;
       car.vx = Math.sin(c[6]) * c[9] + Math.cos(c[6]) * c[10]; car.vz = Math.cos(c[6]) * c[9] - Math.sin(c[6]) * c[10]; car.health = c[13];
       const lk = +c[14] || 0; if (lk !== car.netLook) { car.netLook = lk; try { car.tune = TuneLib.unlook(lk); car.applyLook(); if (car.T.bike) car.setPaint(c[1]); } catch (er) { } }
+      { const ex = +c[15] || 0; car.whT = (ex & 127) / 100; car.tuckT = (ex >> 7) / 10; } // bike wheelie angle / tuck of the remote rider
       if (c[1] !== car.netCol) { car.netCol = c[1]; try { car.setPaint(c[1]); } catch (er) { } }
       if (c[13] <= 0) { car.health = 0; car.explode(); }
     }
@@ -8912,7 +8925,7 @@ const Net = {
     const f = (H.aimTarget > 0.5 ? 1 : 0) | (P.crouching ? 2 : 0) | (!P.alive ? 4 : 0) | (c ? 8 : 0) | (H.reloadT >= 0 ? 16 : 0) | (P.sprint ? 32 : 0);
     const o = { t: 's', p: [r2(c ? c.x : P.x), r2(c ? c.y : P.y), r2(c ? c.z : P.z), r3(P.h), r2(H.speed || 0), r2(H.localMx || 0), r2(H.localMz || 0), r2(H.aimPitch || 0), r2(H.crouch || 0), f], w: c ? 'fists' : P.cur };
     if (c && P.alive && (!c.wreck || (c.netWreckT = (c.netWreckT || 0) + 1) < 40)) { if (!c.netId) c.netId = ++this.carSeq; const fl = (c.engineOn ? 1 : 0) | (c.siren ? 2 : 0) | (c.horn ? 4 : 0) | ((c.brake > 0.1) ? 8 : 0) | (c.reverse ? 16 : 0) | (c.hand ? 32 : 0) | (c.wreck ? 64 : 0) | (c.sigL ? 128 : 0) | (c.sigR ? 256 : 0);
-      o.c = [c.key, this.carHex(c), c.netId, r2(c.x), r2(c.y), r2(c.z), r3(c.h), r3(c.pitch + (c.groundPitch || 0)), r3(c.roll), r2(c.u), r2(c.v), r3(c.delta), fl, c.wreck ? 0 : Math.max(1, Math.round(c.health)), TuneLib.look(c.tune)]; }
+      o.c = [c.key, this.carHex(c), c.netId, r2(c.x), r2(c.y), r2(c.z), r3(c.h), r3(c.pitch + (c.groundPitch || 0)), r3(c.roll), r2(c.u), r2(c.v), r3(c.delta), fl, c.wreck ? 0 : Math.max(1, Math.round(c.health)), TuneLib.look(c.tune), Math.round(Math.min(c.wh || 0, 0.95) * 100) | (Math.round(Math.min(c.tuck || 0, 1) * 10) << 7)]; }
     return o;
   },
   update(dt) {
