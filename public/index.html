@@ -6812,11 +6812,11 @@ const BikeModels = {};
 const BIKE_SPECS = {
   // model-space anchors (metres, bike frame: +z forward, +x left, y up) measured on the baked GLB
   wave110: { name: 'Wave 110i ส่งของ', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.762, -0.300], grip: [0.28, 0.839, 0.160], ankle: [0.17, 0.197, -0.100], lamp: [0, 0.822, 0.430], tail: [0, 0.692, -1.000] },
-  giorno: { name: 'Giorno (สกู๊ตเตอร์)', snd: 'giorno', pose: 'relaxed', pelvis: [0, 0.86, -0.22], grip: [0.29, 0.87, 0.457], ankle: [0.19, 0.38, -0.10], lamp: [0, 0.95, 0.56], tail: [0, 0.56, -0.74] },
+  giorno: { name: 'Giorno (สกู๊ตเตอร์)', snd: 'giorno', pose: 'relaxed', pelvis: [0, 0.86, -0.22], grip: [0.30, 0.92, 0.40], ankle: [0.19, 0.38, -0.10], lamp: [0, 0.95, 0.56], tail: [0, 0.56, -0.74] },
   serpico: { name: 'Serpico (สปอร์ต)', snd: 'serpico', pose: 'sport', pelvis: [0, 0.736, -0.232], grip: [0.34, 0.650, 0.460], ankle: [0.2, 0.314, -0.152], lamp: [0, 0.592, 0.775], tail: [0, 0.584, -1.006] },
-  wave110i: { name: 'Wave 110i', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.720, -0.315], grip: [0.24, 0.921, 0.359], ankle: [0.22, 0.279, -0.031], lamp: [0, 0.962, 0.538], tail: [0, 0.668, -1.003] },
+  wave110i: { name: 'Wave 110i', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.720, -0.315], grip: [0.25, 0.99, 0.30], ankle: [0.22, 0.279, -0.031], lamp: [0, 0.962, 0.538], tail: [0, 0.668, -1.003] },
   wave125i: { name: 'Wave 125i', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.781, -0.298], grip: [0.26, 0.951, 0.365], ankle: [0.26, 0.305, -0.020], lamp: [0, 0.944, 0.590], tail: [0, 0.752, -0.877] },
-  wave125: { name: 'Wave 125 ดำ', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.803, -0.289], grip: [0.33, 0.815, 0.301], ankle: [0.2, 0.260, -0.116], lamp: [0, 0.873, 0.452], tail: [0, 0.662, -0.981] },
+  wave125: { name: 'Wave 125 ดำ', snd: 'wave', pose: 'relaxed', pelvis: [0, 0.803, -0.289], grip: [0.31, 0.915, 0.27], ankle: [0.2, 0.260, -0.116], lamp: [0, 0.873, 0.452], tail: [0, 0.662, -0.981] },
 };
 // pose presets: body lean (rad, from the .ifp: giornor spine chain ≈ -34° net, serpico ≈ -36° incl. head) scaled down to what the IK needs; 'sport' is for the Serpico once its GLB is supplied
 const PAX_Z = { wave110: -0.55, wave110i: -0.56, wave125: -0.62, wave125i: -0.60, giorno: -0.62, serpico: -0.62 }, PAX_Y = { wave110: 0.74, wave110i: 0.70, wave125: 0.77, wave125i: 0.76, giorno: 0.81, serpico: 0.71 }; // pillion seat anchor (bike frame, m)
