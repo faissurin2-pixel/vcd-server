@@ -390,7 +390,8 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 <div id="map" class="hidden"><canvas id="mapc"></canvas><div id="mapbtns"><button id="mZin" title="ซูมเข้า (+)">＋</button><button id="mZout" title="ซูมออก (-)">－</button><button id="mMe" title="ไปที่ตัวเรา (Home)">◎</button><button id="mAll" title="ทั้งแผนที่">⛶</button></div><div id="maphelp">ล้อเมาส์ = ซูม · ลากเมาส์ = เลื่อนแมพ · คลิก = ปักหมุด GPS · คลิกขวา = ลบหมุด · ◎ = ไปที่ตัวเรา · M/Tab ปิดแผนที่</div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>PAUSED</h2>
   <button id="bResume">▶ เล่นต่อ</button>
-  <label>คุณภาพกราฟิก <select id="sQuality"><option value="auto">อัตโนมัติ (แนะนำ)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  <label>คุณภาพกราฟิก <select id="sQuality"><option value="auto">อัตโนมัติ (แนะนำ)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="lite">ประหยัดสุด (เครื่องช้า)</option></select></label>
+  <div id="gpuName" style="font-size:11px;opacity:.65;margin-top:4px"></div>
   <label>ความไวเมาส์ <input id="sSens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
   <label>เสียงรวม <input id="sVol" type="range" min="0" max="1" step="0.05" value="0.8"></label>
   <label>เสียงเพลง/วิทยุ <input id="sMus" type="range" min="0" max="1" step="0.05" value="1"></label>
@@ -402,6 +403,7 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
   <button id="bSave">💾 บันทึกเกม</button>
   <div class="keys" id="keysHelp"></div><div class="credits">Car models (Sketchfab): "Ultimate Low-Poly Car Pack 3" by <a href="https://sketchfab.com/ProbablyNotG" target="_blank" rel="noopener">ProbablyNotG</a> (<a href="https://sketchfab.com/3d-models/ultimate-low-poly-car-pack-3-abbedf178cfa4d388af36b953c23c030" target="_blank" rel="noopener">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY 4.0</a>; split into body/wheels, recoloured, taxi sign &amp; police livery added) · "02' Nissan Skyline R34 GT-R" by DRIVER-FIRE (CC-BY 4.0) · "ford mustang gt fastback" by amogusstrikesback2 (CC-BY 4.0) · "2016 Mitsubishi Triton Tuned" by Ayo850850 + "Car wheels" by György Pejović (CC-BY 4.0) · "1981 BMW M1" by OUTPISTON and "BMW M1 Turbo" by VTX (CC-BY-NC-SA 4.0, non-commercial) · Ferrari Testarossa (author unknown) · Military base models (Sketchfab): "Aero Vodochody L-39ZA Albatros" &amp; "Atlas Oryx Superhind Mk IV" by <a href="https://sketchfab.com/VTX_car" target="_blank" rel="noopener">VTX</a> (CC-BY-NC-SA 4.0) · "GAZ Tiger" by <a href="https://sketchfab.com/Karosio" target="_blank" rel="noopener">Karosio</a> (CC-BY-NC-SA 4.0) · "Ratel 20 (South Africa)" by <a href="https://sketchfab.com/42manako" target="_blank" rel="noopener">42manako</a> (CC-BY-NC 4.0) · "Armoured Personnel Carrier" by <a href="https://sketchfab.com/rubenn" target="_blank" rel="noopener">KurumA</a> (CC-BY-NC 4.0) · "Willys Jeep US Army" by <a href="https://sketchfab.com/jeandiz" target="_blank" rel="noopener">Mateusz Woliński</a> (CC-BY 4.0) · "Chmzap 9990-073 &amp; Урал-4420" by <a href="https://sketchfab.com/Hsu.Pei.Ge" target="_blank" rel="noopener">Basic Hsu</a> (CC-BY 4.0) · Player model: "Carl Johnson (CJ)" by TsaphnatSpiderMbuyi (CC-BY 4.0; character © Rockstar Games, fan use) · Characters (Sketchfab): "Tommy Vercetti" by Perikito do Passado, "GTA cop" by Themodelingveseq••, "GREEN GANG ALIEN rigged, low poly gameready" by Fred Drabble, "Army Man Rigged Model" by GTA_Models, "GTA SA Benny" by Diddy_Blud_117, "Woody NDS Add For GTA SA" by xdanni1984x, "FinalFighter - Characters Part 02" by Otherspectre (all CC-BY 4.0; fan content, characters © their respective owners) · People (Sketchfab): "Characters_Extras_01" by <a href="https://sketchfab.com/Elbolilloduro" target="_blank" rel="noopener">Elbolillo</a> (<a href="https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded" target="_blank" rel="noopener">Sketchfab</a>, CC-BY 4.0; 22 of the 24 characters used, rigged to the game skeleton, textures resized) · Vehicles (Sketchfab): "2013 GTA Spano - Patrol" by Ddiaz Design (CC-BY-NC-SA 4.0, non-commercial), "HEMTT Lowpoly" by Calviking073 (CC-BY 4.0), "Fiat Linea" by KOElkast1007 (Sketchfab Standard license) · Universal Animation Library · modified/optimised for this game.</div></div></div>
 <div id="start" class="overlay"><div class="panel big"><h1>VICE CITY <span>DRIFT</span></h1><p class="sub">เมืองเปิดกว้าง · ขับรถ · ต่อสู้ · ภารกิจ · ตำรวจไล่ล่า</p>
+<div id="gpuWarn" class="hidden" style="background:#5a2a12;border:1px solid #ff9a4a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:13px;line-height:1.45;text-align:left">⚠ <b>เบราว์เซอร์กำลังเรนเดอร์เกมด้วย CPU (ไม่ได้ใช้การ์ดจอ)</b> จึงช้ามาก (~1 FPS) — เกมสลับเป็นโหมดประหยัดสุดให้แล้ว แต่ที่จะช่วยได้จริงคือเปิดการเร่งด้วยฮาร์ดแวร์: <b>Chrome/Edge → ตั้งค่า → ระบบ → "ใช้การเร่งด้วยฮาร์ดแวร์เมื่อพร้อมใช้งาน"</b> แล้วปิด-เปิดเบราว์เซอร์ใหม่ (ตรวจได้ที่ chrome://gpu) · อัปเดตไดรเวอร์การ์ดจอด้วย<div id="gpuWarnName" style="opacity:.7;font-size:11px;margin-top:3px"></div></div>
   <div id="netbox">
     <div id="netTabs"><button id="tabOn" class="tab on">🌐 ออนไลน์</button><button id="tabOff" class="tab">👤 เล่นคนเดียว</button></div>
     <div id="netForm">
@@ -4607,14 +4609,15 @@ const Settings = {
   auto: true,      // adaptive quality: lower the detail when the frame rate stays low (see Gov)
   scale: 1,        // extra render-resolution multiplier used by the governor once 'low' is not enough
   noShadow: false, // last resort of the governor: switch the sun shadows off
+  lite: false,     // very last resort / software rendering: half resolution, short view distance, far fewer cars and people
   fov: 0,          // player's field-of-view offset in degrees
   invertY: false, showFps: false, musicVol: 1, sfxVol: 1,
   defaultQuality() { return window.innerWidth * window.innerHeight > 2e6 ? 'medium' : 'high'; },
-  pack() { return { q: this.quality, qa: this.auto ? 1 : 0, qs: this.scale, ns: this.noShadow ? 1 : 0, sens: this.sens, vol: this.volume, fov: this.fov, iy: this.invertY ? 1 : 0, fps: this.showFps ? 1 : 0, mv: this.musicVol, sv: this.sfxVol }; },
+  pack() { return { q: this.quality, qa: this.auto ? 1 : 0, qs: this.scale, ns: this.noShadow ? 1 : 0, lt: this.lite ? 1 : 0, sw: this.swSeen ? 1 : 0, sens: this.sens, vol: this.volume, fov: this.fov, iy: this.invertY ? 1 : 0, fps: this.showFps ? 1 : 0, mv: this.musicVol, sv: this.sfxVol }; },
   unpack(s) {
     const num = (v, d, lo, hi) => typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d;
     this.quality = this.presets[s && s.q] ? s.q : this.defaultQuality();
-    this.auto = !s || s.qa === undefined ? true : !!s.qa; this.scale = num(s && s.qs, 1, 0.5, 1); this.noShadow = !!(s && s.ns);
+    this.auto = !s || s.qa === undefined ? true : !!s.qa; this.scale = num(s && s.qs, 1, 0.5, 1); this.noShadow = !!(s && s.ns); this.lite = !!(s && s.lt); this.swSeen = !!(s && s.sw);
     this.sens = num(s && s.sens, 1, 0.3, 2.5); this.volume = num(s && s.vol, 0.8, 0, 1); this.fov = num(s && s.fov, 0, -12, 24);
     this.invertY = !!(s && s.iy); this.showFps = !!(s && s.fps); this.musicVol = num(s && s.mv, 1, 0, 1); this.sfxVol = num(s && s.sv, 1, 0, 1);
   },
@@ -4623,7 +4626,8 @@ const Settings = {
     medium: { pr: 1.25, shadow: 2048, traffic: 22, peds: 38, far: 1000, carDraw: 200, humanDraw: 110 },
     high:   { pr: 1.6,  shadow: 2048, traffic: 30, peds: 55, far: 1400, carDraw: 260, humanDraw: 150 },
   },
-  get q() { return this.presets[this.quality]; }
+  liteQ: { pr: 1.0, shadow: 512, traffic: 6, peds: 10, far: 500, carDraw: 95, humanDraw: 55 },
+  get q() { return this.lite ? this.liteQ : this.presets[this.quality]; }
 };
 
 // ---------------------------------------------------------------- renderer
@@ -4635,13 +4639,15 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setClearColor(0x000000);
+// is WebGL running on the GPU, or in software on the CPU (browser has hardware acceleration off / no driver)? Software rendering gives ~1 FPS here.
+const GPU = (() => { let name = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); name = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { } return { name, soft: !navigator.webdriver && /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i.test(name) }; })();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 2400);
 scene.add(camera);
 function applyQuality() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Settings.q.pr) * Settings.scale);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = window.innerWidth / window.innerHeight; camera.far = Settings.lite ? 520 : 2400; camera.updateProjectionMatrix();
   if (typeof Sun !== 'undefined' && Sun.light) {
     const s = Settings.q.shadow;
     if (Sun.light.shadow.mapSize.x !== s) { Sun.light.shadow.mapSize.set(s, s); if (Sun.light.shadow.map) { Sun.light.shadow.map.dispose(); Sun.light.shadow.map = null; } }
@@ -4657,7 +4663,7 @@ const Gov = {
   LOW: 34, WIN: 2, NEED: 2, COOL: 5, WARM: 4,
   frames: 0, secs: 0, strikes: 0, cool: 6, steps: 0, last: 0, force: false,
   enabled() { return Settings.auto && (this.force || !navigator.webdriver); },
-  label() { const n = { low: 'Low', medium: 'Medium', high: 'High' }[Settings.quality] || Settings.quality; return n + (Settings.scale < 1 ? ' ' + Math.round(Settings.scale * 100) + '%' : '') + (Settings.noShadow ? ' no-shadow' : ''); },
+  label() { const n = { low: 'Low', medium: 'Medium', high: 'High' }[Settings.quality] || Settings.quality; return n + (Settings.scale < 1 ? ' ' + Math.round(Settings.scale * 100) + '%' : '') + (Settings.noShadow ? ' no-shadow' : '') + (Settings.lite ? ' lite' : ''); },
   reset(cool) { this.frames = 0; this.secs = 0; this.strikes = 0; this.cool = cool === undefined ? this.WARM : cool; },
   // one rendered frame: raw = real seconds since the previous frame, active = true while the player is really playing
   tick(raw, active) {
@@ -4674,7 +4680,7 @@ const Gov = {
     for (let k = fps < 12 ? 2 : 1; k > 0; k--) {
       const q = Settings.quality;
       if (q === 'high') { Settings.quality = 'medium'; Settings.scale = 1; } else if (q === 'medium') { Settings.quality = 'low'; Settings.scale = 1; }
-      else if (Settings.scale > 0.85) Settings.scale = 0.8; else if (Settings.scale > 0.7) Settings.scale = 0.65; else if (!Settings.noShadow) Settings.noShadow = true; else break;
+      else if (Settings.scale > 0.85) Settings.scale = 0.8; else if (Settings.scale > 0.7) Settings.scale = 0.65; else if (!Settings.noShadow) Settings.noShadow = true; else if (!Settings.lite) { Settings.lite = true; Settings.scale = 0.6; } else if (Settings.scale > 0.45) Settings.scale = 0.4; else break;
       did = true;
     }
     if (!did) { this.cool = 1e9; return false; }
@@ -6050,7 +6056,7 @@ function updateAtmos(dt, focus) {
   Sun.hemi.intensity = lerp(0.24, 0.5, Math.min(1, wDay + wDusk * 0.9)) + A.flash * 1.2; // dawn/dusk used to be near-black
   renderer.toneMappingExposure = (lerp(1.0, 1.55, wNight) + wDusk * 0.3) * (1 + 0.0 * A.rain);
   // fog
-  scene.fog.color.setRGB(H[0] * 0.95, H[1] * 0.95, H[2] * 0.98); scene.fog.density = lerp(0.00075, 0.0021, A.rain) * lerp(1, 1.25, wNight);
+  scene.fog.color.setRGB(H[0] * 0.95, H[1] * 0.95, H[2] * 0.98); scene.fog.density = lerp(0.00075, 0.0021, A.rain) * lerp(1, 1.25, wNight) * (Settings.lite ? 4.5 : 1); // lite: short view distance, hidden by thicker fog
   if (Sky.water) { Sky.water.material.uniforms.fogColor.value.copy(scene.fog.color); Sky.water.material.uniforms.fogDensity.value = scene.fog.density; Sky.water.material.uniforms.sunDir.value.copy(dir); Sky.water.material.uniforms.sunCol.value.setRGB(Sun.light.color.r * Math.min(1, I / 3), Sun.light.color.g * Math.min(1, I / 3), Sun.light.color.b * Math.min(1, I / 3)); Sky.water.material.uniforms.skyH.value.copy(u.horizon.value); Sky.water.material.uniforms.skyZ.value.copy(u.zenith.value); Sky.water.material.uniforms.time.value = u.time.value; Sky.water.position.set(Math.round(focus.x / 200) * 200, -0.55, Math.round(focus.z / 200) * 200); }
   // city lighting switches (lamps on when dark)
   const nf = clamp(1 - smooth(-0.06, 0.14, e) + A.rain * 0.35 * (1 - wNight), 0, 1); A.lampF = nf;
@@ -11524,17 +11530,18 @@ const HUD = {
 };
 // ---------------------------------------------------------------- settings helpers shared by the pause menu and the phone
 const QualityUI = {
-  val() { return Settings.auto ? 'auto' : Settings.quality; },
+  val() { return Settings.auto ? 'auto' : (Settings.lite ? 'lite' : Settings.quality); },
   autoText() { return 'อัตโนมัติ · ตอนนี้ ' + Gov.label(); },
   set(v) {
-    if (v === 'auto') { Settings.auto = true; Settings.quality = Settings.defaultQuality(); Settings.scale = 1; Settings.noShadow = false; Gov.reset(); }
-    else if (Settings.presets[v]) { Settings.auto = false; Settings.quality = v; Settings.scale = 1; Settings.noShadow = false; }
+    if (v === 'auto') { Settings.auto = true; Settings.quality = Settings.defaultQuality(); Settings.scale = 1; Settings.noShadow = false; Settings.lite = false; Gov.reset(); }
+    else if (v === 'lite') { Settings.auto = false; Settings.quality = 'low'; Settings.scale = 0.6; Settings.noShadow = true; Settings.lite = true; }
+    else if (Settings.presets[v]) { Settings.auto = false; Settings.quality = v; Settings.scale = 1; Settings.noShadow = false; Settings.lite = false; }
     else return;
     applyQuality(); try { Game.save(); } catch (e) { } this.refresh();
   },
   // keeps every quality <select> showing which level 'auto' is currently running
   refresh() { document.querySelectorAll('select[data-quality]').forEach(el => { const o = el.querySelector('option[value=auto]'); if (o) o.textContent = this.autoText(); el.value = this.val(); }); },
-  select(cls) { const sel = hx('select', cls, '<option value="auto"></option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>'); sel.setAttribute('data-quality', '1'); sel.onchange = () => this.set(sel.value); this.refresh(); return sel; },
+  select(cls) { const sel = hx('select', cls, '<option value="auto"></option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="lite">ประหยัดสุด (เครื่องช้า)</option>'); sel.setAttribute('data-quality', '1'); sel.onchange = () => this.set(sel.value); this.refresh(); return sel; },
 };
 Gov.onChange = () => QualityUI.refresh();
 // ---------------------------------------------------------------- save / load
@@ -11618,6 +11625,8 @@ function frame(now) {
 }
 function boot() {
   const saved = Game.load(); Settings.unpack(saved);
+  if (GPU.soft) { const w = $('gpuWarn'); if (w) { w.classList.remove('hidden'); $('gpuWarnName').textContent = 'เบราว์เซอร์รายงานการ์ดจอ: ' + GPU.name; } if (!Settings.swSeen) { Settings.swSeen = true; Settings.quality = 'low'; Settings.scale = 0.6; Settings.noShadow = true; Settings.lite = true; } }
+  { const g = $('gpuName'); if (g) g.textContent = 'การ์ดจอที่เบราว์เซอร์เห็น: ' + (GPU.name || 'ไม่ทราบ') + (GPU.soft ? ' (ซอฟต์แวร์ = ช้า)' : ''); }
   buildSky(); FX.init(); Skids.init(); buildTerrain(); buildCity(); buildOuterWorld(); buildRain(); Combat.init(); Pickups.init(); Markers.init(); applyQuality();
   const P = new Player(); Game.player = P; const sp = SPAWN_P(); P.place(sp[0], sp[1], PI * 0.5); Cam.yaw = P.h; P.human.update(0.016, camera.position);
   Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImage(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
