@@ -359,6 +359,14 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 #rpm:has(.rpPanel.tune){background:transparent;justify-content:flex-end;padding-right:2.5vw;pointer-events:none}
 #rpm:has(.rpPanel.tune) .rpPanel{pointer-events:auto;width:min(520px,94vw);max-height:90vh}
 
+/* proximity voice */
+#micHud { position: fixed; left: 16px; bottom: 120px; z-index: 30; min-width: 190px; padding: 8px 12px 10px; border-radius: 10px; background: rgba(10,14,20,.78); color: #cfe6ff; font: 600 13px/1.2 system-ui, sans-serif; border: 1px solid rgba(120,170,255,.35); pointer-events: none; }
+#micHud.live { border-color: #5dff9a; color: #eafff2; }
+#micHud i { display: block; height: 5px; width: 0; margin-top: 7px; border-radius: 3px; background: #5dff9a; transition: width .08s linear; }
+#micHud.hidden { display: none; }
+.ntag.talk::before { content: '🎤 '; }
+.ntag.talk { color: #8bffb4; }
+
 </style></head><body><div id="boot"><div class="bootBox"><h1>VICE CITY <span>DRIFT</span></h1><div class="bootBar"><i id="bootFill"></i></div><div id="bootTxt">กำลังโหลดเกม… 0%</div><p id="bootTip">ไฟล์เกมประมาณ 16 MB — ครั้งแรกอาจใช้เวลาสักครู่ ครั้งต่อไปเบราว์เซอร์จำไว้ จะเข้าเร็วขึ้นมาก</p><button id="bootRetry" class="hidden" onclick="location.reload()">รีเฟรชหน้านี้</button></div></div>
 <script>(function(){var f=document.getElementById('bootFill'),t=document.getElementById('bootTxt'),k=document.getElementById('bootTip'),r=document.getElementById('bootRetry');var cur=0,lim=0,lab='กำลังโหลดเกม…';function paint(){var v=Math.max(0,Math.min(100,Math.floor(cur)));if(f)f.style.width=v+'%';if(t)t.textContent=lab+' '+v+'%';}window.__bp=function(p,l,max){cur=Math.max(cur,p);lim=Math.max(cur,max||p);if(l)lab=l;paint();};setInterval(function(){if(lim>cur+0.5&&!window.__booted){cur+=(lim-cur)*0.035;paint();}},250);window.__bootFail=function(m){if(t)t.textContent='โหลดเกมไม่สำเร็จ';if(k)k.textContent=m||'ลองรีเฟรชหน้านี้ ถ้ายังไม่ได้ให้ลองเปลี่ยนเบราว์เซอร์ (แนะนำ Chrome/Edge รุ่นใหม่)';if(r)r.classList.remove('hidden');};window.addEventListener('error',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+(e&&e.message||'ไม่ทราบสาเหตุ'));});window.addEventListener('unhandledrejection',function(e){if(document.getElementById('boot')&&!window.__booted)window.__bootFail('เกิดข้อผิดพลาดระหว่างโหลด: '+((e&&e.reason&&e.reason.message)||'ไม่ทราบสาเหตุ'));});})();</script>
 <canvas id="game"></canvas>
@@ -379,6 +387,7 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 <div id="ntags"></div>
 <div id="netinfo" class="hidden"></div>
 <div id="killfeed"></div>
+<div id="micHud" class="hidden"><span></span><i></i></div>
 <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" maxlength="140" placeholder="พิมพ์ข้อความ แล้วกด Enter (Esc = ยกเลิก)" autocomplete="off" spellcheck="false"></div>
 <div id="board" class="hidden"><h3 id="boardTitle"></h3><table><thead><tr><th>#</th><th>ผู้เล่น</th><th>ฆ่า</th><th>ตาย</th><th>ping</th></tr></thead><tbody id="boardBody"></tbody></table><div class="bfoot">กดค้าง P = ดูรายชื่อ · T / Enter = แชต</div></div>
 <div id="callUI" class="hidden"></div>
@@ -386,7 +395,7 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 <div id="fade"></div>
 <div id="over"><h1></h1><p></p></div>
 <div id="rpm" class="hidden"><div id="rpPanel" class="rpPanel"><div class="shopHead"><div id="rpTitle"></div><div id="rpInfo"></div></div><div id="rpTabs"></div><div id="rpBody"></div><div class="shopFoot"><span id="rpHint"></span><button id="rpClose">ปิด (Esc)</button></div></div></div>
-<div id="shop" class="hidden"><div class="shopPanel"><div class="shopHead"><div id="shopTitle"></div><div id="shopMoney"></div></div><div id="shopList"></div><div class="shopFoot"><span>คลิกที่รายการเพื่อซื้อ · B / Esc = ปิดร้าน</span><button id="shopClose">ปิด</button></div></div></div>
+<div id="shop" class="hidden"><div class="shopPanel"><div class="shopHead"><div id="shopTitle"></div><div id="shopMoney"></div></div><div id="shopList"></div><div class="shopFoot"><span>คลิกที่รายการเพื่อซื้อ · E / Esc = ปิดร้าน</span><button id="shopClose">ปิด</button></div></div></div>
 <div id="map" class="hidden"><canvas id="mapc"></canvas><div id="mapbtns"><button id="mZin" title="ซูมเข้า (+)">＋</button><button id="mZout" title="ซูมออก (-)">－</button><button id="mMe" title="ไปที่ตัวเรา (Home)">◎</button><button id="mAll" title="ทั้งแผนที่">⛶</button></div><div id="maphelp">ล้อเมาส์ = ซูม · ลากเมาส์ = เลื่อนแมพ · คลิก = ปักหมุด GPS · คลิกขวา = ลบหมุด · ◎ = ไปที่ตัวเรา · M/Tab ปิดแผนที่</div></div>
 <div id="pause" class="overlay hidden"><div class="panel"><h2>PAUSED</h2>
   <button id="bResume">▶ เล่นต่อ</button>
@@ -394,6 +403,7 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
   <div id="gpuName" style="font-size:11px;opacity:.65;margin-top:4px"></div>
   <label>ความไวเมาส์ <input id="sSens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
   <label>เสียงรวม <input id="sVol" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+  <label>เสียงคนใกล้ตัว (ไมค์) <input id="sVoice" type="range" min="0" max="1.5" step="0.05" value="1"></label>
   <label>เสียงเพลง/วิทยุ <input id="sMus" type="range" min="0" max="1" step="0.05" value="1"></label>
   <label>เสียงเอฟเฟกต์ <input id="sSfx" type="range" min="0" max="1" step="0.05" value="1"></label>
   <label>มุมมอง (FOV) <input id="sFov" type="range" min="-12" max="24" step="1" value="0"></label>
@@ -8239,7 +8249,7 @@ class Player extends Actor {
     if (Game.over) { H.speed = 0; if (this.car) { } return; }
     this.hitFlash = Math.max(0, this.hitFlash - dt * 1.5);
     if (this.reloading > 0) { this.reloading -= dt; if (this.reloading <= 0) { const w = this.weapons[this.cur], d = WeaponDefs[this.cur], need = d.mag - w.mag, take = Math.min(need, w.reserve); w.mag += take; w.reserve -= take; this.reloading = 0; } }
-    if (Input.hit('KeyF') || Input.hit('KeyE') || Input.hit('PadY')) { if (this.ride) { if (this.ride.speed < 9) this.leaveRide(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else if (this.car) { if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); else { const rc = this.nearestRide(); if (rc) Net.boardCar(rc); } } }
+    if (Input.hit('KeyF') || (Input.hit('KeyE') && !RP.zone) || Input.hit('PadY')) { if (this.ride) { if (this.ride.speed < 9) this.leaveRide(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else if (this.car) { if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); else { const rc = this.nearestRide(); if (rc) Net.boardCar(rc); } } }
     if (this.ride) this.rideControl(dt); else if (this.car) this.driveControl(dt); else this.footControl(dt);
     if (Input.hit('KeyV') || Input.hit('PadBack')) { if (this.car) Cam.view = (Cam.view + 1) % 3; }
     const lb = (Input.keys['KeyQ'] || Input.keys['PadLB']);
@@ -8617,7 +8627,7 @@ const Shops = {
     for (const s of [this.gunKeeper, this.mechanic]) if (s && !s.a.alive) { s.t += dt; if (s.t > 120) { const g = s.a.guard; try { Actors.splice(Actors.indexOf(s.a), 1); } catch (e) { } const F = s === this.gunKeeper ? this.gun.F : this.garage.F; const n = s === this.gunKeeper ? [-2.2, 1.6, 0, -1] : [-13.6, 6.0, 1, 0]; const [x, z] = F.W(n[0], n[1]); const a = new Actor('civ', { skin: AnimLib.chars && AnimLib.chars[s === this.gunKeeper ? 'tommy' : 'benny'] ? (s === this.gunKeeper ? 'tommy' : 'benny') : null }); a.guard = { x, z, h: g.h }; a.keep = true; a.shopStaff = true; a.place(x, z, g.h); a.state = 'idle'; s.a = a; s.t = 0; } }
     // ---- gun shop: prompt + open with B
     this.near = null;
-    if (!P.car && this.inZone(this.gun.F, this.gunZone, P.x, P.z)) { this.near = 'gun'; const open = this.gunKeeper && this.gunKeeper.a.alive; Game.prompt = open ? 'กด B เพื่อซื้ออาวุธ / กระสุน' : 'ร้านปิด (เจ้าของร้านไม่อยู่)'; if (open && Input.hit('KeyB') && !ShopUI.open && !MapUI.open) ShopUI.show('gun'); }
+    if (!P.car && this.inZone(this.gun.F, this.gunZone, P.x, P.z)) { this.near = 'gun'; const open = this.gunKeeper && this.gunKeeper.a.alive; Game.prompt = open ? 'กด E เพื่อซื้ออาวุธ / กระสุน' : 'ร้านปิด (เจ้าของร้านไม่อยู่)'; if (open && Input.hit('KeyE') && !ShopUI.open && !MapUI.open) ShopUI.show('gun'); }
     // ---- garage: drive a car into a bay, stop, press B -> tune shop (repair / respray / performance parts)
     const gz = this.garageZone, GF = this.garage.F, c = P.car;
     if (!c && this.inZone(GF, gz, P.x, P.z)) { this.near = 'garage'; if (!Game.prompt) Game.prompt = 'ขับรถเข้าช่องซ่อมเพื่อซ่อมและพ่นสีรถ'; }
@@ -8628,7 +8638,7 @@ const Shops = {
       if (typeof TuneUI !== 'undefined' && TuneUI.open) { c.hand = true; c.throttle = 0; c.brake = 1; c.steerIn = 0; }
       else if (!c.milVehicle && !c.T.police) {
         if (c.speed >= 4) { if (!Game.prompt) Game.prompt = 'เบรกรถให้ช้าลงเพื่อเข้าร้านแต่งรถ / ซ่อมรถ'; }
-        else { if (!Game.prompt) Game.prompt = 'กด B เปิดเมนูแต่งรถ / ซ่อมรถ' + (c.rpId ? '' : '  (รถคันนี้ซ่อมได้อย่างเดียว)'); if (Input.hit('KeyB') && !ShopUI.open && !MapUI.open && !RPUI.open) TuneUI.show(c); }
+        else { if (!Game.prompt) Game.prompt = 'กด E เปิดเมนูแต่งรถ / ซ่อมรถ' + (c.rpId ? '' : '  (รถคันนี้ซ่อมได้อย่างเดียว)'); if (Input.hit('KeyE') && !ShopUI.open && !MapUI.open && !RPUI.open) TuneUI.show(c); }
       } }
     if (this.cool && !(c && this.inZone(GF, gz, c.x, c.z))) this.cool = false;
   }
@@ -8639,7 +8649,7 @@ const ShopUI = {
   open: false, kind: null,
   init() {
     this.el = $('shop'); this.list = $('shopList');
-    window.addEventListener('keydown', e => { if (this.open && (e.code === 'Escape' || e.code === 'KeyB')) { e.preventDefault(); this.hide(); } });
+    window.addEventListener('keydown', e => { if (this.open && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); this.hide(); } });
     $('shopClose').onclick = () => this.hide();
   },
   items() {
@@ -8796,7 +8806,7 @@ const Net = {
       const url = this.http.replace(/^http/i, 'ws') + '/ws?token=' + encodeURIComponent(this.token); let settled = false; const ws = this.ws = new WebSocket(url);
       const fail = m => { if (!settled) { settled = true; this.msg(m); rej(new Error(m)); } };
       ws.onopen = () => { }; ws.onerror = () => fail('เชื่อมต่อห้องเกมไม่ได้');
-      ws.binaryType = 'arraybuffer'; ws.onmessage = ev => { if (typeof ev.data !== 'string') { try { Voice.audioIn(ev.data); } catch (e) { } return; } let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m.t === 'err' && !this.online) { fail(m.m); return; } if (m.t === 'welcome' && !settled) { settled = true; this.onWelcome(m); res(); return; } this.onMsg(m); };
+      ws.binaryType = 'arraybuffer'; ws.onmessage = ev => { if (typeof ev.data !== 'string') { try { const hb = new Uint8Array(ev.data, 0, 1)[0]; if (hb === 2) Prox.audioIn(ev.data); else Voice.audioIn(ev.data); } catch (e) { } return; } let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m.t === 'err' && !this.online) { fail(m.m); return; } if (m.t === 'welcome' && !settled) { settled = true; this.onWelcome(m); res(); return; } this.onMsg(m); };
       ws.onclose = ev => { if (!settled) fail('การเชื่อมต่อถูกปิด'); else this.onClose(ev && ev.code); };
     });
   },
@@ -8815,13 +8825,13 @@ const Net = {
     P.armor = p.armor || 0; Game.packages = p.packages || 0; Game.missions = p.missions || 0; Game.kills = p.kills || 0; P.cur = P.weapons[p.cur] ? p.cur : 'fists'; P.weaponKey = P.cur; P.human.setWeapon(P.cur); P.hp = 100;
     RP.load(p.rp); Fashion.load(p.look); if (p.pos) { P.place(p.pos[0], p.pos[1], P.h); Cam.yaw = P.h; } RP.spawnNew();
     this.online = true; Atmos.daySec = this.server.daySec || 1200; try { $('sTime').disabled = true; } catch (e) { } this.applyWorld(this.world, true);
-    this.protectT = 3; $('netinfo').classList.remove('hidden'); $('chat').classList.remove('hidden'); this.addChat({ sys: 1, m: 'ยินดีต้อนรับ ' + this.name + ' · T = แชต · กดค้าง P = รายชื่อผู้เล่น · /help' });
+    this.protectT = 3; $('netinfo').classList.remove('hidden'); $('chat').classList.remove('hidden'); this.addChat({ sys: 1, m: 'ยินดีต้อนรับ ' + this.name + ' · T = แชต · กดค้าง P = รายชื่อผู้เล่น · กดค้าง B = พูดผ่านไมค์ (คนใกล้ๆ ได้ยิน) · /help' });
     Game.fadeIn = 1; startGame();
   },
 
   // ------------------------------------------------ messaging
   send(o) { if (this.ws && this.ws.readyState === 1) { try { this.ws.send(JSON.stringify(o)); } catch (e) { } } },
-  onClose(code) {
+  onClose(code) { try { Prox.reset(); } catch (e) { }
     try { Phone.reset(); } catch (e) { } // a dropped socket ends any call
     if (this.wantClose || !this.online || this.resuming) return;
     // keep trying for ~3 minutes (a redeploy / restart of the server takes 30-60 s); the signed session token survives the restart
@@ -9029,7 +9039,7 @@ const Net = {
     return o;
   },
   update(dt) {
-    if (!this.online) return; const P = Game.player, now = performance.now() / 1000;
+    if (!this.online) return; try { Prox.update(dt); } catch (e) { } const P = Game.player, now = performance.now() / 1000;
     this.protectT = Math.max(0, this.protectT - dt); if (this.pendingRide && (this.pendingRide.t -= dt) <= 0) this.pendingRide = null;
     if (this.paxSentWs !== this.ws || this.paxSentV !== this.paxMode) { if (this.ws && this.ws.readyState === 1) { this.paxSentWs = this.ws; this.paxSentV = this.paxMode; this.send({ t: 'pxm', v: this.paxMode }); } }
     // outgoing state
@@ -9207,7 +9217,7 @@ const RP = {
       if (car ? !(z.mode === 'car' || z.mode === 'both') : (z.mode === 'car')) continue; const d = Math.hypot(px - z.x, pz - z.z); if (d > z.r || d >= bd) continue; if (z.in && !z.in(px, pz)) continue; if (Math.abs(py - (z.y !== undefined ? z.y : py)) > 4) continue;
       const l = z.label(P); if (!l) continue; best = z; bd = d; lab = l;
     }
-    this.zone = best; if (best) { Game.prompt = lab + (Game.prompt ? '   |   ' + Game.prompt : ''); if (Input.hit(best.key || 'KeyB')) best.act(P); }
+    this.zone = best; if (best) { Game.prompt = lab + (Game.prompt ? '   |   ' + Game.prompt : ''); if (Input.hit(best.key || 'KeyE')) { if ((best.key || 'KeyE') === 'KeyE') Input.pressed.KeyE = false; best.act(P); } }
   },
   // ------------------------------------------------------------ timed actions (hold a key / progress bar)
   startAct(o) { const P = Game.player; this.act = Object.assign({ p: 0, x: P.x, z: P.z, t: 2 }, o); this.lock = true; this.showProg(true); Sound.click(); },
@@ -9353,14 +9363,14 @@ const RP = {
     drawFil(); draw(); drawHot();
   },
   openStore() {
-    RPUI.show({ title: '🏪 ร้านขายของทั่วไป', key: 'KeyB', hint: 'คลิกเพื่อซื้อ 1 ชิ้น · B / Esc = ปิด', render: (B) => {
+    RPUI.show({ title: '🏪 ร้านขายของทั่วไป', key: 'KeyE', hint: 'คลิกเพื่อซื้อ 1 ชิ้น · E / Esc = ปิด', render: (B) => {
       if (this.card < 1) { const r = this.invRow({ ic: '🪪', n: 'บัตรทำงาน ระดับล่าง' }, 'ใบอนุญาตทำงานเก็บผลไม้ / ตกปลา — ต้องมีก่อนเริ่มงาน', fmtM(RPD.cardPrice1), () => { if (!this.pay(RPD.cardPrice1)) return; this.card = 1; Sound.pass(); Game.notify('ได้รับ ' + RPD.cardNames[1], 'cash'); this.persist(); RPUI.render(); }); B.appendChild(r); }
-      for (const id of RPD.store) { const it = this.I[id], have = this.count(id), cant = (it.unique && have >= 1) || this.room(id) < 1, price = it.p; let desc = ''; if (it.use) desc = Object.entries(it.use).map(([k, v]) => ({ food: 'อิ่ม', water: 'ดื่ม', hp: 'เลือด' }[k]) + ' +' + v).join(' · '); else desc = { soap: 'ใช้ที่ห้องอาบน้ำในร้าน (กด B)', rod: 'ใช้ตกปลาริมแม่น้ำ/ทะเล (กด G)', bait: 'เพิ่มโอกาสได้ปลาหายาก', pickaxe: 'ใช้ขุดแร่ที่เหมือง (ต้องมีบัตรระดับกลาง)', phone: 'เปิดโทรศัพท์ด้วยปุ่ม K — GPS / เรียกรถ / ตลาด', backpack: 'เพิ่มความจุกระเป๋า +' + it.bag + ' kg' }[id] || '';
+      for (const id of RPD.store) { const it = this.I[id], have = this.count(id), cant = (it.unique && have >= 1) || this.room(id) < 1, price = it.p; let desc = ''; if (it.use) desc = Object.entries(it.use).map(([k, v]) => ({ food: 'อิ่ม', water: 'ดื่ม', hp: 'เลือด' }[k]) + ' +' + v).join(' · '); else desc = { soap: 'ใช้ที่ห้องอาบน้ำในร้าน (กด E)', rod: 'ใช้ตกปลาริมแม่น้ำ/ทะเล (กด G)', bait: 'เพิ่มโอกาสได้ปลาหายาก', pickaxe: 'ใช้ขุดแร่ที่เหมือง (ต้องมีบัตรระดับกลาง)', phone: 'เปิดโทรศัพท์ด้วยปุ่ม K — GPS / เรียกรถ / ตลาด', backpack: 'เพิ่มความจุกระเป๋า +' + it.bag + ' kg' }[id] || '';
         B.appendChild(this.invRow(it, escH(desc) + (have ? ' · มีอยู่ ' + have : '') + (it.w ? ' · ' + it.w + ' kg' : ''), cant && it.unique && have ? 'มีแล้ว' : fmtM(price), () => { if (this.room(id) < 1) { Game.notify('กระเป๋าเต็ม', 'info'); return; } if (!this.pay(price)) return; this.add(id, 1); Sound.pickup(); Game.notify(it.n + '  -' + fmtM(price), 'cash'); if (id === 'phone') Game.notify('กด K เพื่อเปิดโทรศัพท์', 'info'); this.persist(); RPUI.render(); }, cant)); }
     } });
   },
   openMarket(tab) {
-    RPUI.show({ title: '🏛️ ตลาดกลาง / ตลาดโลก', key: 'KeyB', tab: tab || 'central', tabs: [{ id: 'central', label: '🛒 ตลาดกลาง' }, { id: 'world', label: '🌍 ตลาดโลก' }], hint: 'ราคาขยับขึ้นลงตามเวลา (ทุกคนเห็นราคาเดียวกัน) · B / Esc = ปิด', render: (B, tab) => {
+    RPUI.show({ title: '🏛️ ตลาดกลาง / ตลาดโลก', key: 'KeyE', tab: tab || 'central', tabs: [{ id: 'central', label: '🛒 ตลาดกลาง' }, { id: 'world', label: '🌍 ตลาดโลก' }], hint: 'ราคาขยับขึ้นลงตามเวลา (ทุกคนเห็นราคาเดียวกัน) · E / Esc = ปิด', render: (B, tab) => {
       const world = tab === 'world', locked = world && this.card < RPD.market.world.minTier;
       B.appendChild(hx('div', 'rpNote', world ? 'ตลาดโลก: รับซื้อส่งออก ราคาแกว่งแรง (เฉลี่ยสูงกว่า) หักค่าธรรมเนียม ' + Math.round(RPD.market.world.fee * 100) + '% — ต้องมี' + RPD.cardNames[RPD.market.world.minTier] + 'ขึ้นไป' : 'ตลาดกลาง: ราคามั่นคง ขายได้ทุกคนที่มีของ'));
       if (locked) { B.appendChild(hx('div', 'rpEmpty', '🔒 ยังเข้าตลาดโลกไม่ได้ — อัปเกรดบัตรที่ศูนย์อาชีพ')); }
@@ -9373,7 +9383,7 @@ const RP = {
     } });
   },
   openJobCenter() {
-    RPUI.show({ title: '🪪 ศูนย์อาชีพ  ·  ระดับ ล่าง / กลาง / บน', key: 'KeyB', hint: 'B / Esc = ปิด', render: (B) => {
+    RPUI.show({ title: '🪪 ศูนย์อาชีพ  ·  ระดับ ล่าง / กลาง / บน', key: 'KeyE', hint: 'E / Esc = ปิด', render: (B) => {
       const L = this.level(), nx = this.lvlBase(L + 1), cu = this.lvlBase(L); B.appendChild(hx('div', 'rpStat', this.bar('เลเวลอาชีพ ' + L + '  (' + Math.floor(this.xp) + '/' + nx + ' XP)', (this.xp - cu) / (nx - cu) * 100, '#c58cf0') + '<div class="rpNote">บัตรปัจจุบัน: <b>' + this.cardName() + '</b> · ทำงานเพื่อสะสม XP เลเวลสูงขึ้น = ปลดล็อกบัตรระดับถัดไป</div>'));
       const jobsOf = t => Object.keys(RPD.jobs).filter(j => RPD.jobs[j].tier === t), names = t => jobsOf(t).map(j => RPD.jobs[j].n).join(' · ');
       const tiers = [
@@ -9390,7 +9400,7 @@ const RP = {
     } });
   },
   openCraft(st) {
-    const S = RPD.stations[st]; RPUI.show({ title: S.ic + ' ' + S.n, key: 'KeyB', hint: 'B / Esc = ปิด · คราฟแล้วเอาไปขายตลาดได้ราคาสูงกว่าวัตถุดิบ', render: (B) => {
+    const S = RPD.stations[st]; RPUI.show({ title: S.ic + ' ' + S.n, key: 'KeyE', hint: 'E / Esc = ปิด · คราฟแล้วเอาไปขายตลาดได้ราคาสูงกว่าวัตถุดิบ', render: (B) => {
       for (const R of RPD.recipes) { if (R.st !== st) continue; const out = this.I[R.out], q = R.q || 1, locked = R.tier && this.card < R.tier; const ins = Object.entries(R.in).map(([k, n]) => { const have = this.count(k); return '<span class="' + (have >= n ? 'ok' : 'no') + '">' + this.I[k].ic + this.I[k].n + ' ' + have + '/' + n + '</span>'; }).join(' + ');
         const can = !locked && Object.entries(R.in).every(([k, n]) => this.has(k, n)) && !this.act; const r = hx('div', 'shopRow' + (can ? '' : ' off')); r.style.cursor = 'default';
         r.innerHTML = '<div class="shopTx"><b>' + escH(out.ic + ' ' + out.n + (q > 1 ? ' ×' + q : '')) + '</b><span>' + ins + ' · ใช้เวลา ' + R.t + ' วิ · ขายได้ ~' + fmtM(out.p * q) + (locked ? ' · 🔒 ต้องมี' + RPD.cardNames[R.tier] : '') + '</span></div><div class="rpBtns"></div>'; const b = hx('button', 'rpBtn', 'คราฟ'); b.disabled = !can; b.onclick = () => this.craft(R); r.querySelector('.rpBtns').appendChild(b); B.appendChild(r); }
@@ -9403,7 +9413,7 @@ const RP = {
       this.addXP(R.xp); this.stats.crafted++; Sound.pass(); Game.notify('คราฟได้ ' + out.n + (q > 1 ? ' ×' + q : ''), 'cash'); this.persist(); if (RPUI.open) RPUI.render(); } });
   },
   openGarage(g) {
-    RPUI.show({ title: '🅿️ โรงรถ  ·  ' + g.n, key: 'KeyB', hint: 'รถทุกคันเก็บรวมกัน เบิกได้จากโรงรถทุกจุด · B / Esc = ปิด', render: (B) => {
+    RPUI.show({ title: '🅿️ โรงรถ  ·  ' + g.n, key: 'KeyE', hint: 'รถทุกคันเก็บรวมกัน เบิกได้จากโรงรถทุกจุด · E / Esc = ปิด', render: (B) => {
       if (!this.cars.length) B.appendChild(hx('div', 'rpEmpty', 'คุณยังไม่มีรถ — ไปร้านขายรถ หรือรับรถเด็กใหม่ที่กล่องกลางเมือง (กด N)'));
       for (const rec of this.cars) { const T = CarTypes[rec.t], here = this.out[rec.id] && Cars.includes(this.out[rec.id]); const r = hx('div', 'shopRow'); r.style.cursor = 'default';
         r.innerHTML = '<div class="shopTx"><b><i class="rpDot" style="background:' + hexCss(rec.c) + '"></i>' + escH(T.name) + '</b><span>' + (rec.wr ? '💥 พัง (ค่าประกัน ' + fmtM(RPD.cars[rec.t].price * RPD.wreckFee) + ')' : here ? '🚗 ออกมาอยู่ข้างนอกแล้ว' : '🅿️ เก็บอยู่ในโรงรถ · สภาพ ' + Math.round(rec.hp) + '%') + '</span></div><div class="rpBtns"></div>'; const bt = r.querySelector('.rpBtns');
@@ -9412,7 +9422,7 @@ const RP = {
   },
   openDealer(g) {
     const keys = Object.keys(RPD.cars).filter(k => CarTypes[k]).sort((a, b) => RPD.cars[a].price - RPD.cars[b].price); let sel = keys[0], col = 0;
-    RPUI.show({ title: '🚗 ร้านขายรถ', key: 'KeyB', tab: 'buy', tabs: [{ id: 'buy', label: 'ซื้อรถ' }, { id: 'sell', label: 'ขายรถคืน (' + Math.round(RPD.carResale * 100) + '%)' }], hint: 'เลือกรุ่นและสี แล้วกดซื้อ · รถใหม่จอดหน้าร้านพร้อมขับ · B / Esc = ปิด', render: (B, tab) => {
+    RPUI.show({ title: '🚗 ร้านขายรถ', key: 'KeyE', tab: 'buy', tabs: [{ id: 'buy', label: 'ซื้อรถ' }, { id: 'sell', label: 'ขายรถคืน (' + Math.round(RPD.carResale * 100) + '%)' }], hint: 'เลือกรุ่นและสี แล้วกดซื้อ · รถใหม่จอดหน้าร้านพร้อมขับ · E / Esc = ปิด', render: (B, tab) => {
       if (tab === 'sell') { if (!this.cars.length) B.appendChild(hx('div', 'rpEmpty', 'ไม่มีรถให้ขาย')); for (const rec of this.cars) { const T = CarTypes[rec.t], v = Math.round(RPD.cars[rec.t].price * RPD.carResale * (0.7 + 0.3 * (rec.hp / 100))); const r = hx('div', 'shopRow'); r.style.cursor = 'default'; r.innerHTML = '<div class="shopTx"><b><i class="rpDot" style="background:' + hexCss(rec.c) + '"></i>' + escH(T.name) + '</b><span>สภาพ ' + Math.round(rec.hp) + '% · ราคารับซื้อ ' + fmtM(v) + '</span></div><div class="rpBtns"></div>'; const b = hx('button', 'rpBtn alt', 'ขาย ' + fmtM(v)); b.onclick = () => { if (confirm('ขาย ' + T.name + ' ราคา ' + fmtM(v) + ' ?')) { this.sellCar(rec); RPUI.render(); } }; r.querySelector('.rpBtns').appendChild(b); B.appendChild(r); } return; }
       const wrap = hx('div', 'rpSplit'), left = hx('div', 'rpList'), right = hx('div', 'rpDetail'); wrap.appendChild(left); wrap.appendChild(right); B.appendChild(wrap);
       for (const k of keys) { const T = CarTypes[k], r = hx('div', 'shopRow' + (k === sel ? ' sel' : '')); r.innerHTML = '<div class="shopTx"><b>' + escH(T.name) + '</b><span>' + Math.round(T.power / 745.7) + ' แรงม้า' + (T.drive === 'awd' ? ' · AWD' : '') + '</span></div><div class="shopPr">' + fmtM(RPD.cars[k].price) + '</div>'; r.onclick = () => { sel = k; col = 0; RPUI.render(); }; left.appendChild(r); }
@@ -9651,7 +9661,7 @@ const RPUI = {
   open: false, cfg: null, tab: null,
   init() {
     this.el = $('rpm'); this.panel = $('rpPanel'); $('rpClose').onclick = () => this.hide();
-    window.addEventListener('keydown', e => { if (!this.open) return; if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.code !== 'Escape') return; if (e.code === 'Escape' || e.code === (this.cfg && this.cfg.key) || (e.code === 'KeyB' && this.cfg && this.cfg.key === 'KeyB')) { e.preventDefault(); this.hide(); } });
+    window.addEventListener('keydown', e => { if (!this.open) return; if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.code !== 'Escape') return; if (e.code === 'Escape' || e.code === (this.cfg && this.cfg.key) || (e.code === 'KeyE' && this.cfg && this.cfg.key === 'KeyE')) { e.preventDefault(); this.hide(); } });
     this.el.addEventListener('mousedown', e => { if (e.target === this.el && !(this.cfg && this.cfg.stay)) this.hide(); });
   },
   show(cfg) { if (this.open) return; this.cfg = cfg; this.tab = cfg.tab || (cfg.tabs && cfg.tabs[0].id) || null; this.open = true; RP.lock = true; this.panel.className = 'rpPanel' + (cfg.cls ? ' ' + cfg.cls : ''); this.el.classList.remove('hidden'); if (document.exitPointerLock) document.exitPointerLock(); Input.free = false; Input.locked = false; document.body.style.cursor = ''; this.render(); Sound.click(); },
@@ -9735,7 +9745,7 @@ const RPWorld = {
       const lt = shopSignTex(640, 220, (g, W, H) => { g.fillStyle = 'rgba(20,14,8,0.82)'; g.fillRect(0, 0, W, H); g.strokeStyle = '#ffc94a'; g.lineWidth = 8; g.strokeRect(6, 6, W - 12, H - 12); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd878'; g.font = '800 50px "Noto Sans Thai", Tahoma, sans-serif'; g.fillText('🎁 กล่องของขวัญเด็กใหม่', W / 2, 68); g.fillStyle = '#fff'; g.font = '700 40px "Noto Sans Thai", Tahoma, sans-serif'; g.fillText('กด N รับ $20,000 + Mustang GT', W / 2, 150); });
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, depthWrite: false, fog: true })); sp.scale.set(4.4, 1.5, 1); sp.position.set(cx, y0 + 4.4, cz); scene.add(sp); this.giftLabel = sp;
       // guide boards
-      const guide = rpLabelTex(['ยินดีต้อนรับสู่เมือง', 'N = รับของเด็กใหม่ · I = กระเป๋า', 'K = โทรศัพท์ · G = ทำงาน · B = เมนูร้าน'], '#13202c', '#9fe0ff', 768, 300, 36);
+      const guide = rpLabelTex(['ยินดีต้อนรับสู่เมือง', 'N = รับของเด็กใหม่ · I = กระเป๋า', 'K = โทรศัพท์ · G = ทำงาน · E = เมนูร้าน'], '#13202c', '#9fe0ff', 768, 300, 36);
       for (const [dx, dz, ry] of [[-13.5, 17.2, 0], [13.5, 17.2, 0], [-13.5, -17.2, PI], [13.5, -17.2, PI]]) { solid.solid(cx + dx - 2.2, y0, cz + dz, 0.2, 2.2, 0.2, dark); solid.solid(cx + dx + 2.2, y0, cz + dz, 0.2, 2.2, 0.2, dark); solid.solid(cx + dx, y0 + 1.0, cz + dz, 4.8, 2.0, 0.18, lc('#13202c')); Colliders.box(cx + dx - 2.3, cz + dz - 0.15, cx + dx + 2.3, cz + dz + 0.15, y0 + 2.2, 'prop'); const s = ry === 0 ? -1 : 1; rpPlane(guide, 4.4, 1.7, cx + dx, y0 + 2.0, cz + dz + s * 0.12 * -1 + (ry === 0 ? -0.11 : 0.11), ry === 0 ? PI : 0); }
       // benches + lamps
       for (const [dx, dz, vert] of [[-8, -8, 0], [8, -8, 0], [-8, 8, 0], [8, 8, 0], [-17, 0, 1], [17, 0, 1]]) { const w = vert ? 0.5 : 2.4, d = vert ? 2.4 : 0.5; solid.solid(cx + dx, y0 + 0.4, cz + dz, w, 0.12, d, woodL); solid.solid(cx + dx, y0, cz + dz, w * 0.8, 0.4, d * 0.8, dark); Colliders.box(cx + dx - w / 2, cz + dz - d / 2, cx + dx + w / 2, cz + dz + d / 2, y0 + 0.6, 'prop'); }
@@ -9769,8 +9779,8 @@ const RPWorld = {
       // price board (canvas redrawn from the live market multipliers)
       { const cv = document.createElement('canvas'); cv.width = 768; cv.height = 384; const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; this.board = { cv, tx, g: cv.getContext('2d') }; B.box(-3.8, -13.3, 3.8, -13.0, 1.3, 5.3, dark); B.box(-3.2, -13.4, -3.0, -13.2, 0, 1.3, dark); B.box(3.0, -13.4, 3.2, -13.2, 0, 1.3, dark); Colliders.box(...F.AB(-3.8, -13.4, 3.8, -13.0), PAD_H + 5, 'prop'); B.plane(tx, 7.2, 3.6, 0, 3.3, -13.45); rpGl(F, 0, 5.6, -13.4, 0.9, 0.95, 1, 5); }
       B.finish(); const gz = a => rpRect(F, a[0], a[1], a[2], a[3]);
-      RP.addZone(Object.assign(gz([-12.2, -19.2, -4.8, -13.6]), { label: () => '🛒 กด B เปิดตลาดกลาง (ขายผลผลิต/แร่/ปลา)', act: () => RP.openMarket('central'), key: 'KeyB' }));
-      RP.addZone(Object.assign(gz([4.8, -19.2, 12.2, -13.6]), { label: () => '🌍 กด B เปิดตลาดโลก (ราคาแกว่ง · ต้องมีบัตรระดับกลาง)', act: () => RP.openMarket('world'), key: 'KeyB' }));
+      RP.addZone(Object.assign(gz([-12.2, -19.2, -4.8, -13.6]), { label: () => '🛒 กด E เปิดตลาดกลาง (ขายผลผลิต/แร่/ปลา)', act: () => RP.openMarket('central'), key: 'KeyE' }));
+      RP.addZone(Object.assign(gz([4.8, -19.2, 12.2, -13.6]), { label: () => '🌍 กด E เปิดตลาดโลก (ราคาแกว่ง · ต้องมีบัตรระดับกลาง)', act: () => RP.openMarket('world'), key: 'KeyE' }));
       this.staffList.push({ F, skin: 'benny', lx: -8.5, lz: -11.2, fx: 0, fz: -1 }, { F, skin: 'ff05', lx: 8.5, lz: -11.2, fx: 0, fz: -1 });
       const p = F.W(0, -22); place('market', 'ตลาดกลาง / ตลาดโลก', '🏛', p[0], p[1], 'market', { d: 'ขายผลผลิต แร่ ปลา (ราคาขึ้นลงตามเวลา)', color: '#d9552b' });
     }
@@ -9785,11 +9795,11 @@ const RPWorld = {
       for (let n = 0; n < 3; n++) { const a = -10.2 + n * 1.9; B.box(a, Z1 - t - 1.0, a + 1.7, Z1 - t, 0, 2.2, lc('#e6eef4'), { col: 1 }); B.box(a + 0.1, Z1 - t - 1.04, a + 1.6, Z1 - t - 1.0, 0.2, 2.0, [0.6, 0.82, 0.95], { gb: B.glass }); rpGl(F, a + 0.85, 1.6, Z1 - t - 1.3, 0.6, 0.8, 1, 3); }
       // shower cabins
       const cab = [3.4, 5.6, 7.8]; this.showers = []; for (const lx of cab) { const z1 = Z1 - t, z0 = z1 - 2.2; B.box(lx - 1.0, z0, lx - 0.9, z1, 0, 2.6, lc('#9fd2e0'), { col: 1 }); B.box(lx + 0.9, z0, lx + 1.0, z1, 0, 2.6, lc('#9fd2e0'), { col: 1 }); B.box(lx - 1.0, z0, lx + 1.0, z0 + 0.06, 2.35, 2.6, lc('#9fd2e0')); B.flat(lx - 0.9, z0 + 0.06, lx + 0.9, z1, 0.02, lc('#e8f4f8'), false, B.sign); B.box(lx - 0.06, z1 - 0.5, lx + 0.06, z1 - 0.38, 2.0, 2.45, steel); B.box(lx - 0.3, z1 - 0.5, lx + 0.3, z1 - 0.38, 2.38, 2.46, steel); B.box(lx - 0.07, z1 - 0.06, lx + 0.07, z1, 0.8, 1.6, steel); rpGl(F, lx, 2.3, z1 - 1.2, 0.8, 0.95, 1, 3); const [sx, sz] = F.W(lx, z1 - 0.6); this.showers.push({ lx, x: sx, z: sz, sx, sz, F }); }
-      B.plane(rpLabelTex(['🚿 ห้องอาบน้ำ', 'ต้องมีสบู่ · กด B'], '#0c2a33', '#9fe8ff', 512, 200, 34), 4.8, 1.1, 5.6, 3.5, Z1 - t - 0.06);
+      B.plane(rpLabelTex(['🚿 ห้องอาบน้ำ', 'ต้องมีสบู่ · กด E'], '#0c2a33', '#9fe8ff', 512, 200, 34), 4.8, 1.1, 5.6, 3.5, Z1 - t - 0.06);
       for (const [lx, c] of [[-10.6, [0.85, 0.2, 0.15]], [10.4, [0.2, 0.45, 0.85]]]) for (let n = 0; n < 2; n++) B.box(lx, -5.5 + n * 3.4, lx + 0.05, -3.4 + n * 3.4, 1.8, 3.0, c, { gb: B.sign });
       rpGl(F, 0, 3.9, -4, 1, 0.92, 0.75, 7); rpGl(F, -6, 3.9, 3, 1, 0.92, 0.75, 7); rpGl(F, 6, 3.9, 3, 1, 0.92, 0.75, 7); rpGl(F, -7, 3.0, Z0 - 0.7, 1, 0.9, 0.6, 5); rpGl(F, 7, 3.0, Z0 - 0.7, 1, 0.9, 0.6, 5); B.finish();
-      RP.addZone(Object.assign(rpRect(F, -5, -7.4, 5, -3.0), { label: () => '🏪 กด B ซื้อของ (อาหาร น้ำ บัตรงาน เบ็ด สบู่ โทรศัพท์)', act: () => RP.openStore(), key: 'KeyB' }));
-      for (const s of this.showers) { const z = RP.addZone({ x: s.x, z: s.z, r: 1.1, sx: s.sx, sz: s.sz, label: () => RP.c > 92 ? 'ตัวสะอาดแล้ว' : RP.has('soap') ? '🚿 กด B เพื่ออาบน้ำ (ใช้สบู่ 1 ก้อน)' : '🚿 ต้องมีสบู่ก่อน (ซื้อที่เคาน์เตอร์)', act: z => RP.shower(z), key: 'KeyB' }); z.act = () => RP.shower(z); }
+      RP.addZone(Object.assign(rpRect(F, -5, -7.4, 5, -3.0), { label: () => '🏪 กด E ซื้อของ (อาหาร น้ำ บัตรงาน เบ็ด สบู่ โทรศัพท์)', act: () => RP.openStore(), key: 'KeyE' }));
+      for (const s of this.showers) { const z = RP.addZone({ x: s.x, z: s.z, r: 1.1, sx: s.sx, sz: s.sz, label: () => RP.c > 92 ? 'ตัวสะอาดแล้ว' : RP.has('soap') ? '🚿 กด E เพื่ออาบน้ำ (ใช้สบู่ 1 ก้อน)' : '🚿 ต้องมีสบู่ก่อน (ซื้อที่เคาน์เตอร์)', act: z => RP.shower(z), key: 'KeyE' }); z.act = () => RP.shower(z); }
       this.staffList.push({ F, skin: 'ff03', lx: 0, lz: -0.9, fx: 0, fz: -1 }); const p = F.W(0, -9); place('store', 'ร้านขายของทั่วไป', '🏪', p[0], p[1], 'store', { d: 'อาหาร น้ำ บัตรงาน เบ็ด สบู่ โทรศัพท์ ห้องอาบน้ำ', color: '#2fae6a' });
     }
 
@@ -9806,7 +9816,7 @@ const RPWorld = {
       for (const lx of [-8.5, 8.5]) { B.box(lx - 0.7, 1.2, lx + 0.7, 2.4, 0, 0.8, lc('#35507a'), { col: 1 }); B.box(lx - 0.6, 1.3, lx + 0.6, 2.3, 0.8, 0.85, lc('#d8e2f0')); }
       for (const lx of [-8.2, 8.2]) { B.box(lx - 1.0, Z1 - 2.3, lx + 1.0, Z1 - 1.5, 0, 0.5, lc('#4a566a'), { col: 1 }); }
       rpGl(F, 0, 3.9, -4, 1, 0.95, 0.85, 7); rpGl(F, -6, 3.9, 2, 1, 0.95, 0.85, 7); rpGl(F, 6, 3.9, 2, 1, 0.95, 0.85, 7); rpGl(F, -7, 3.0, Z0 - 0.7, 1, 0.9, 0.6, 5); rpGl(F, 7, 3.0, Z0 - 0.7, 1, 0.9, 0.6, 5); B.finish();
-      RP.addZone(Object.assign(rpRect(F, -6, -7.4, 6, -2.5), { label: () => '🪪 กด B เปิดศูนย์อาชีพ (งาน · บัตรระดับล่าง/กลาง/บน)', act: () => RP.openJobCenter(), key: 'KeyB' }));
+      RP.addZone(Object.assign(rpRect(F, -6, -7.4, 6, -2.5), { label: () => '🪪 กด E เปิดศูนย์อาชีพ (งาน · บัตรระดับล่าง/กลาง/บน)', act: () => RP.openJobCenter(), key: 'KeyE' }));
       this.staffList.push({ F, skin: 'ff08', lx: 0, lz: -0.2, fx: 0, fz: -1 }); const p = F.W(0, -9); place('jobs', 'ศูนย์อาชีพ (ล่าง/กลาง/บน)', '🪪', p[0], p[1], 'jobs', { d: 'อัปเกรดบัตรทำงาน ดูงานทั้งหมด', color: '#3a86e8' });
     }
 
@@ -9851,8 +9861,8 @@ const RPWorld = {
       sideSign(['🪚 โรงเลื่อยไม้', 'ไม้ซุง → ไม้แปรรูป · เฟอร์นิเจอร์'], '#241408', '#ffcf8a', XE - 0.04, -3.2, 3.4 + 0.35, -1);
       for (const lx of [-5.5, 5.5]) { B.box(lx - 0.3, -2.0, lx + 0.3, -1.4, 0, H, lc('#7a5a3a'), { col: 1 }); }
       rpGl(F, 0, 4.2, -3, 1, 0.9, 0.7, 7); rpGl(F, -8, 4.2, 2, 1, 0.9, 0.7, 7); rpGl(F, 8, 4.2, 2, 1, 0.9, 0.7, 7); rpGl(F, -9, 3.0, Z0 - 0.7, 1, 0.8, 0.5, 5); rpGl(F, 9, 3.0, Z0 - 0.7, 1, 0.8, 0.5, 5); B.finish();
-      for (const [st, a, b, n] of [['kitchen', -11.8, -7.0], ['forge', -5.2, -1.6], ['bench', 1.2, 5.8], ['jeweler', 7.4, 11.8]]) { const S = RPD.stations[st]; RP.addZone(Object.assign(rpRect(F, a, zb - 1.6, b, zb + 0.9), { label: () => S.ic + ' กด B ใช้' + S.n, act: () => RP.openCraft(st), key: 'KeyB' })); }
-      for (const [st, a, b, za, zc] of [['grill', XW, XW + 3.4, -6.6, -2.6], ['mill', XW, XW + 3.4, -1.4, 2.4], ['sawmill', XE - 3.4, XE, -6.2, -0.2]]) { const S = RPD.stations[st]; RP.addZone(Object.assign(rpRect(F, a, za, b, zc), { label: () => S.ic + ' กด B ใช้' + S.n, act: () => RP.openCraft(st), key: 'KeyB' })); }
+      for (const [st, a, b, n] of [['kitchen', -11.8, -7.0], ['forge', -5.2, -1.6], ['bench', 1.2, 5.8], ['jeweler', 7.4, 11.8]]) { const S = RPD.stations[st]; RP.addZone(Object.assign(rpRect(F, a, zb - 1.6, b, zb + 0.9), { label: () => S.ic + ' กด E ใช้' + S.n, act: () => RP.openCraft(st), key: 'KeyE' })); }
+      for (const [st, a, b, za, zc] of [['grill', XW, XW + 3.4, -6.6, -2.6], ['mill', XW, XW + 3.4, -1.4, 2.4], ['sawmill', XE - 3.4, XE, -6.2, -0.2]]) { const S = RPD.stations[st]; RP.addZone(Object.assign(rpRect(F, a, za, b, zc), { label: () => S.ic + ' กด E ใช้' + S.n, act: () => RP.openCraft(st), key: 'KeyE' })); }
       this.staffList.push({ F, skin: 'ff11', lx: -3.4, lz: zb + 1.4, fx: 0, fz: 1 }); const p = F.W(0, -9); place('craft', 'จุดคราฟของ', '🔨', p[0], p[1], 'craft', { d: 'ครัว · เตาย่าง · โรงสี · โรงเลื่อย · เตาหลอม · ช่างเครื่องมือ · ช่างเพชรทอง', color: '#c8802a' });
     }
 
@@ -9863,13 +9873,13 @@ const RPWorld = {
       // turntables + reception
       for (const lx of [-10.5, -3.5, 3.5, 10.5]) { B.box(lx - 2.6, 0.2, lx + 2.6, 5.6, 0, 0.16, lc('#1b1c20')); B.box(lx - 2.5, 0.3, lx + 2.5, 5.5, 0.16, 0.2, lc('#c4161c'), { gb: B.sign }); }
       B.box(-4, 7.0, 4, 8.2, 0, 1.05, lc('#2a2c32'), { col: 1 }); B.box(-4.1, 6.9, 4.1, 8.3, 1.05, 1.12, lc('#e8e8ec')); B.box(-1, 7.4, 0.2, 7.8, 1.12, 1.5, lc('#222831')); B.box(-0.95, 7.38, 0.15, 7.42, 1.18, 1.46, [1, 0.5, 0.4], { gb: B.sign });
-      B.plane(rpSignTex('PRICE LIST', 'กด B ที่ไหนก็ได้ในโชว์รูม', '#140a0a', '#ffd23a', '#c4161c', 640, 260, 70), 4.6, 1.8, 11, 2.7, Z1 - t - 0.06);
+      B.plane(rpSignTex('PRICE LIST', 'กด E ที่ไหนก็ได้ในโชว์รูม', '#140a0a', '#ffd23a', '#c4161c', 640, 260, 70), 4.6, 1.8, 11, 2.7, Z1 - t - 0.06);
       for (const lx of [-13, 13]) { B.box(lx - 0.3, 7.8, lx + 0.3, 8.4, 0, H, lc('#2a2c32'), { col: 1 }); }
       rpGl(F, -9, 4.9, 2, 1, 0.97, 0.9, 8); rpGl(F, 0, 4.9, 2, 1, 0.97, 0.9, 8); rpGl(F, 9, 4.9, 2, 1, 0.97, 0.9, 8); rpGl(F, -9, 3.0, Z0 - 0.7, 1, 0.9, 0.7, 5); rpGl(F, 9, 3.0, Z0 - 0.7, 1, 0.9, 0.7, 5);
       for (const lx of [-17.4, -14, 14, 17.4]) cone(F, lx, Z0 - 2.4); B.finish();
       const bays = [{ ...(() => { const w = F.W(-5, -14.5); return { x: w[0], z: w[1] }; })(), h: F.heading(0, -1) }, { ...(() => { const w = F.W(5, -14.5); return { x: w[0], z: w[1] }; })(), h: F.heading(0, -1) }];
       const g = { n: 'โชว์รูมรถ', x: F.cx, z: F.cz, bays, fromDealer: true }; this.dealer = { F, bays, g };
-      RP.addZone(Object.assign(rpRect(F, -14, -8.2, 14, 6.6), { label: () => '🚗 กด B ดูรถ/ซื้อรถ (มีราคาทุกรุ่น)', act: () => RP.openDealer(g), key: 'KeyB' }));
+      RP.addZone(Object.assign(rpRect(F, -14, -8.2, 14, 6.6), { label: () => '🚗 กด E ดูรถ/ซื้อรถ (มีราคาทุกรุ่น)', act: () => RP.openDealer(g), key: 'KeyE' }));
       this.garages.push(g); // delivery bays double as a public garage for your cars
       this.displayDefs = [['skyline', 0x1f4aa8, -10.5, 3.0], ['testarossa', 0xd0121c, -3.5, 3.0], ['m1', 0xd8d8dc, 3.5, 3.0], ['mustang', 0xd24d00, 10.5, 3.0], ['triton', 0x16171a, -13, -15], ['suv', 0xe8e8ec, 13, -15]].map(([t, c, lx, lz]) => ({ t, c, lx, lz, F, h: F.heading(lz > 0 ? 0.6 : 0, lz > 0 ? -1 : -1) }));
       this.staffList.push({ F, skin: 'woody', lx: 0, lz: 8.7, fx: 0, fz: -1 }); const p = F.W(0, -10); place('dealer', 'ร้านขายรถ (MOTOR SHOWROOM)', '🚗', p[0], p[1], 'dealer', { d: 'ซื้อรถทุกรุ่น ขายรถคืน', color: '#e04040' });
@@ -9883,7 +9893,7 @@ const RPWorld = {
       for (let k = 0; k < 6; k++) rpGl(F, -15 + k * 6, 3.7, 9, 0.7, 0.85, 1, 5);
       B.box(-18.5, -4, -12.5, -1, 0, 0.0, lc('#000')); B.plane(rpSignTex('P', 'ลานจอดรถสาธารณะ — เก็บ/เบิกรถของคุณ', '#0d1a33', '#8cc0ff', '#2e63b8', 1024, 260, 150), 8, 2.0, 0, 5.5, 4.3);
       B.finish(); const g = { n: 'ลานจอดรถกลางเมือง', x: F.cx, z: F.cz, bays }; this.garages.push(g); this.parking = { F, g };
-      const rr = rpRect(F, -19, -19, 19, 14); RP.addZone(Object.assign(rr, { mode: 'both', label: P => P.car ? (P.car.rpId ? '🅿️ กด B เก็บรถเข้าโรงรถ' : null) : '🅿️ กด B เปิดโรงรถ (เบิกรถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(g), key: 'KeyB' }));
+      const rr = rpRect(F, -19, -19, 19, 14); RP.addZone(Object.assign(rr, { mode: 'both', label: P => P.car ? (P.car.rpId ? '🅿️ กด E เก็บรถเข้าโรงรถ' : null) : '🅿️ กด E เปิดโรงรถ (เบิกรถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(g), key: 'KeyE' }));
       const p = F.W(0, -22); place('garage', 'ลานจอดรถกลางเมือง', 'P', p[0], p[1], 'garage', { d: 'จุดเสก/เก็บรถ', color: '#3a7ad8', g });
     }
 
@@ -9892,7 +9902,7 @@ const RPWorld = {
     // starter-car garage = plaza bays
     const gp = { n: 'จัตุรัสเด็กใหม่', x: RP.newbie.x, z: RP.newbie.z, bays: this.newbieBays }; this.garages.push(gp);
     RP.addZone(Object.assign(rpRect({ W: (a, b) => [RP.newbie.x + a, RP.newbie.z + b], AB: (a, b, c, d) => [RP.newbie.x + a, RP.newbie.z + b, RP.newbie.x + c, RP.newbie.z + d] }, 11.5, -6, 17.5, 6), {})); RP.zones.pop();
-    RP.addZone({ x: RP.newbie.x + 14.5, z: RP.newbie.z, r: 9, in: (px, pz) => px > RP.newbie.x + 11.5 && px < RP.newbie.x + 17.8 && Math.abs(pz - RP.newbie.z) < 8, mode: 'both', key: 'KeyB', label: P => P.car ? (P.car.rpId ? '🅿️ กด B เก็บรถเข้าโรงรถ' : null) : '🅿️ กด B เปิดโรงรถ (รถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(gp) });
+    RP.addZone({ x: RP.newbie.x + 14.5, z: RP.newbie.z, r: 9, in: (px, pz) => px > RP.newbie.x + 11.5 && px < RP.newbie.x + 17.8 && Math.abs(pz - RP.newbie.z) < 8, mode: 'both', key: 'KeyE', label: P => P.car ? (P.car.rpId ? '🅿️ กด E เก็บรถเข้าโรงรถ' : null) : '🅿️ กด E เปิดโรงรถ (รถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(gp) });
     RP.garages = this.garages;
   },
   // ================================================================ countryside sites
@@ -9922,7 +9932,7 @@ const RPWorld = {
       for (let n = 0; n < 3; n++) { const o = (n - 1) * 5.4, bx = x + (along === 'z' ? o : 0), bz = z + (along === 'z' ? 0 : o), by = gy(bx, bz) + 0.1; sign.solid(bx, by, bz, along === 'z' ? 2.7 : 5.4, 0.015, along === 'z' ? 5.4 : 2.7, [0.2, 0.2, 0.22]); for (const s of [-1, 1]) sign.solid(bx + (along === 'z' ? s * 1.4 : 0), by + 0.012, bz + (along === 'z' ? 0 : s * 1.4), along === 'z' ? 0.1 : 5.4, 0.012, along === 'z' ? 5.4 : 0.1, [0.95, 0.95, 0.95]); bays.push({ x: bx, z: bz, h: hs }); }
       const px = x - ch * 0 + (along === 'z' ? -W / 2 - 1.2 : 0), pz = z + (along === 'z' ? 0 : -D / 2 - 1.2); solid.solid(px, y - 0.3, pz, 0.14, 3.6, 0.14, [0.3, 0.3, 0.34]); solid.solid(px, y + 3.0, pz, 1.3, 1.3, 0.12, [0.18, 0.4, 0.85]); Colliders.circle(px, pz, 0.16, 3, 'pole');
       const pt = rpLabelTex(['P', name], '#1e5ac0', '#fff', 256, 256, 30); rpPlane(pt, 1.2, 1.2, px, y + 3.65, pz + 0.075, 0); rpPlane(pt, 1.2, 1.2, px, y + 3.65, pz - 0.075, PI); StaticGlow.add(px, y + 4.5, pz, 0.3, 0.55, 1, 5);
-      const g2 = { n: name, x, z, bays }; this.garages.push(g2); RP.addZone({ x, z, r: 11, mode: 'both', key: 'KeyB', in: (qx, qz) => Math.abs(qx - x) < W / 2 + 2 && Math.abs(qz - z) < D / 2 + 2, label: P => P.car ? (P.car.rpId ? '🅿️ กด B เก็บรถเข้าโรงรถ' : null) : '🅿️ กด B เปิดโรงรถ (เบิกรถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(g2) });
+      const g2 = { n: name, x, z, bays }; this.garages.push(g2); RP.addZone({ x, z, r: 11, mode: 'both', key: 'KeyE', in: (qx, qz) => Math.abs(qx - x) < W / 2 + 2 && Math.abs(qz - z) < D / 2 + 2, label: P => P.car ? (P.car.rpId ? '🅿️ กด E เก็บรถเข้าโรงรถ' : null) : '🅿️ กด E เปิดโรงรถ (เบิกรถของคุณ)', act: P => P.car ? RP.storeCar(P.car) : RP.openGarage(g2) });
       place('garage:' + name, 'โรงรถ: ' + name, 'P', x, z, 'garage', { d: 'จุดเสก/เก็บรถ', color: '#3a7ad8', g: g2, blip: true }); return g2;
     };
     this._pad = pad;
@@ -10689,6 +10699,80 @@ const Voice = {
   stop() { this.live = false; this.prepId++; try { if (this.node) { this.node.disconnect(); if (this.node.port) this.node.port.onmessage = null; } } catch (e) { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.node = null; const c = this.ctx; this.ctx = null; this.out = null; if (c) { try { c.close(); } catch (e) { } } this.tx = this.rx = 0; this.micOk = null; this.setMuted(false); },
 };
 
+// ---- 07m_prox.js
+// ---------------------------------------------------------------- proximity voice chat: hold B to talk, players within ~30 m hear you (positional, fades with distance)
+// Same wire format as the phone: 8 kHz mono G.711 mu-law, relayed by the server. Mic frames go out as 0x02 + 320 samples; the server adds the sender id (0x02, id lo, id hi, samples).
+const Prox = Object.assign(Object.create(Voice), {
+  vol: 1, R: 30, want: false, talking: false, closeT: 0, spk: new Map(), opening: false, lvl: 0, hang: 0, hint: false, tagT: 0,
+  initVol() { try { const v = parseFloat(localStorage.getItem('vcd_voice_vol')); if (isFinite(v)) this.vol = clamp(v, 0, 1.5); } catch (e) { } },
+  setVol(v) { this.vol = clamp(+v || 0, 0, 1.5); if (this.out) this.out.gain.value = this.vol; try { localStorage.setItem('vcd_voice_vol', String(this.vol)); } catch (e) { } },
+  ensureCtx() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return true; }
+    try { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC({ latencyHint: 'interactive' }); this.out = this.ctx.createGain(); this.out.gain.value = this.vol; this.out.connect(this.ctx.destination); if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return true; } catch (e) { this.ctx = null; return false; }
+  },
+  async openMic() {
+    if (this.stream) return true; if (this.opening) return false; this.opening = true;
+    try {
+      if (!this.ensureCtx()) throw new Error('no audio');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no mic api');
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      this.stream = s; this.micOk = true; await this.capture(); return true;
+    } catch (e) { this.micOk = false; this.want = false; Game.notify('🎤 ใช้ไมโครโฟนไม่ได้ (' + (e && e.name || e && e.message || 'ไม่ได้รับอนุญาต') + ') — ต้องเปิดผ่าน https และกดอนุญาตไมค์ให้เว็บนี้', 'info'); return false; }
+    finally { this.opening = false; }
+  },
+  closeMic() { try { if (this.node) { this.node.disconnect(); if (this.node.port) this.node.port.onmessage = null; } } catch (e) { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.node = null; this.lvl = 0; },
+  canTalk() { return Game.state === 'play' && Net.online && Net.ws && Net.ws.readyState === 1 && !Net.chatOpen && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)); },
+  async press() {
+    if (this.want || !this.canTalk()) return;
+    if (typeof Phone !== 'undefined' && Phone.call && Phone.call.st === 'on') { Game.notify('🎤 กำลังคุยโทรศัพท์อยู่ — ใช้ไมค์ในสายแทน', 'info'); return; }
+    this.want = true; this.closeT = 0; this.paint();
+    if (!(await this.openMic())) { this.paint(); return; }
+    if (!this.want) { this.closeT = performance.now() + 8000; return; }
+    this.talking = true; this.hang = 0; Net.send({ t: 'vox', on: 1 }); this.paint();
+  },
+  release() { if (!this.want && !this.talking) return; const was = this.talking; this.want = false; this.talking = false; if (was) Net.send({ t: 'vox', on: 0 }); this.closeT = performance.now() + 8000; this.paint(); },
+  frame(f) { // 320 float samples @ 8 kHz = 40 ms
+    let e = 0; for (let i = 0; i < f.length; i++) e += f[i] * f[i]; const rms = Math.sqrt(e / f.length); this.lvl = this.lvl * 0.6 + rms * 0.4;
+    if (!this.talking || !Net.ws || Net.ws.readyState !== 1) return;
+    if (rms > 0.004) this.hang = 10; if (this.hang <= 0) return; this.hang--;
+    const b = new Uint8Array(321); b[0] = 2; for (let i = 0; i < 320; i++) b[i + 1] = lin2ulaw(f[i]);
+    try { if (Net.ws.bufferedAmount < 100000) { Net.ws.send(b); this.txN++; } } catch (er) { }
+  },
+  audioIn(ab) {
+    const u = new Uint8Array(ab); if (u.length < 5 || u[0] !== 2 || u.length > 1100 || this.vol <= 0.01) return; if (!this.ensureCtx()) return;
+    const id = u[1] | (u[2] << 8), n = u.length - 3, c = this.ctx, buf = c.createBuffer(1, n, 8000), ch = buf.getChannelData(0); let e = 0; for (let i = 0; i < n; i++) { const v = ULAW[u[i + 3]]; ch[i] = v; e += v * v; }
+    let S = this.spk.get(id); if (!S) { const pn = c.createPanner(); pn.panningModel = 'equalpower'; pn.distanceModel = 'linear'; pn.refDistance = 2; pn.maxDistance = this.R; pn.rolloffFactor = 1; pn.connect(this.out); S = { pn, playT: 0, last: 0, lvl: 0 }; this.spk.set(id, S); }
+    S.lvl = S.lvl * 0.6 + Math.sqrt(e / n) * 0.4; S.last = performance.now(); this.place(S, id);
+    const now = c.currentTime; if (S.playT < now + 0.02 || S.playT > now + 0.7) S.playT = now + 0.08;
+    const src = c.createBufferSource(); src.buffer = buf; src.connect(S.pn); src.start(S.playT); S.playT += n / 8000;
+  },
+  place(S, id) {
+    const rp = Net.players.get(id), p = S.pn; let x = camera.position.x, y = camera.position.y, z = camera.position.z; if (rp) { x = rp.x; y = rp.y + 1.6; z = rp.z; }
+    if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+  },
+  listen() {
+    const c = this.ctx; if (!c) return; const L = c.listener, p = camera.position, f = this._f || (this._f = new THREE.Vector3()); camera.getWorldDirection(f);
+    if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+    else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
+  },
+  update(dt) {
+    const now = performance.now();
+    if (this.ctx && this.spk.size) { this.listen(); for (const [id, S] of this.spk) { if (now - S.last > 6000) { try { S.pn.disconnect(); } catch (e) { } this.spk.delete(id); continue; } if (now - S.last < 700) this.place(S, id); } }
+    if (this.closeT && now > this.closeT && !this.want) { this.closeT = 0; this.closeMic(); this.paint(); }
+    if ((this.tagT -= dt) <= 0) { this.tagT = 0.12; for (const [id, rp] of Net.players) { const S = this.spk.get(id), on = !!S && now - S.last < 450 && S.lvl > 0.01; if (rp.tag && rp.tag.classList.contains('talk') !== on) rp.tag.classList.toggle('talk', on); } if (this.talking) this.paint(); }
+  },
+  paint() {
+    const el = document.getElementById('micHud'); if (!el) return; const on = this.want || this.talking;
+    el.classList.toggle('hidden', !on); if (!on) return; el.classList.toggle('live', this.talking);
+    el.firstElementChild.textContent = this.talking ? '🎤 กำลังพูด · คนรอบตัวได้ยิน' : '🎤 กำลังขอสิทธิ์ไมค์…'; const b = el.lastElementChild; b.style.width = Math.round(clamp(this.lvl * 6, 0, 1) * 100) + '%';
+  },
+  reset() { this.release(); this.closeMic(); for (const S of this.spk.values()) { try { S.pn.disconnect(); } catch (e) { } } this.spk.clear(); const c = this.ctx; this.ctx = null; this.out = null; if (c) { try { c.close(); } catch (e) { } } this.paint(); },
+});
+Prox.initVol();
+window.addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) Prox.press(); });
+window.addEventListener('keyup', e => { if (e.code === 'KeyB') Prox.release(); });
+window.addEventListener('blur', () => Prox.release());
+document.addEventListener('visibilitychange', () => { if (document.hidden) Prox.release(); });
 // ---- 07i_fashion.js
 // ================================================================
 //  FASHION — skins + wearables (hats, headphones, glasses, masks, necklaces/scarves, back items) that fit every character model.
@@ -11171,7 +11255,7 @@ function fashionBuild(C) {
   // mirror wall (bright panel, gold frame) + signboard
   B.box(-5.2, Z1 - t - 0.1, 5.2, Z1 - t, 0.25, 3.95, gold); B.box(-5.0, Z1 - t - 0.14, 5.0, Z1 - t - 0.1, 0.4, 3.8, [0.72, 0.84, 0.95], { gb: B.sign });
   for (const sx of [-3.3, -1.1, 1.1, 3.3]) B.box(sx - 0.03, Z1 - t - 0.17, sx + 0.03, Z1 - t - 0.14, 0.4, 3.8, [0.92, 0.96, 1], { gb: B.sign });
-  B.plane(rpLabelTex(['👗 ห้องลองชุด', 'ยืนบนแท่นทอง แล้วกด B'], '#2a0f26', '#ffb4ea', 1024, 220, 56), 6.4, 1.05, 0, 4.3, Z1 - t - 0.06);
+  B.plane(rpLabelTex(['👗 ห้องลองชุด', 'ยืนบนแท่นทอง แล้วกด E'], '#2a0f26', '#ffb4ea', 1024, 220, 56), 6.4, 1.05, 0, 4.3, Z1 - t - 0.06);
   // clothes racks along the left wall
   const rack = (lx, z0, z1, cols) => { B.box(lx - 0.3, z0, lx + 0.3, z1, 0, 0.08, steel, { col: 1, colH: 1.7 }); for (const z of [z0 + 0.04, z1 - 0.1]) B.box(lx - 0.03, z, lx + 0.03, z + 0.06, 0.08, 1.66, steel); B.box(lx - 0.02, z0, lx + 0.02, z1, 1.62, 1.66, steel);
     for (let z = z0 + 0.14, k = 0; z < z1 - 0.18; z += 0.17, k++) { const c = lc(cols[(k * 7 + (k >> 1)) % cols.length]); B.box(lx - 0.27, z, lx + 0.27, z + 0.08, 0.5, 1.58, c); B.box(lx - 0.09, z + 0.01, lx + 0.09, z + 0.07, 1.58, 1.62, c); } };
@@ -11193,7 +11277,7 @@ function fashionBuild(C) {
   mann(-9.4, '#c8302a', '#2a6ad0'); mann(-4.9, null, '#e0c040'); mann(4.9, '#222831', '#d83a8a'); mann(9.4, '#e8e0c8', '#3a9a58');
   B.finish();
   rpGl(F, 0, 4.2, 0, 1, 0.82, 0.95, 7); rpGl(F, -7, 4.2, 4, 1, 0.8, 0.95, 6); rpGl(F, 7, 4.2, 4, 1, 0.8, 0.95, 6); rpGl(F, 0, 3.4, 4.6, 1, 0.55, 0.9, 6); rpGl(F, -8, 3.2, -7.4, 1, 0.7, 0.9, 4); rpGl(F, 8, 3.2, -7.4, 1, 0.7, 0.9, 4); rpGl(F, 0, 3.4, 8, 0.7, 0.8, 1, 5);
-  RP.addZone(Object.assign(rpRect(F, -1.9, 2.7, 1.9, 6.5), { label: () => '👗 กด B ลองชุด / ซื้อสกิน-หมวก-แว่น-เครื่องประดับ (ห้องลองชุด)', act: () => Fashion.open(F), key: 'KeyB' }));
+  RP.addZone(Object.assign(rpRect(F, -1.9, 2.7, 1.9, 6.5), { label: () => '👗 กด E ลองชุด / ซื้อสกิน-หมวก-แว่น-เครื่องประดับ (ห้องลองชุด)', act: () => Fashion.open(F), key: 'KeyE' }));
   this.staffList.push({ F, skin: 'ff06', lx: 7.6, lz: -3.9, fx: 0, fz: -1, look: { eyes: 'heart_pink', neck: 'scarf_yellow' } }, { F, skin: 'ff11', lx: -3.4, lz: 4.4, fx: 0.7, fz: -0.2, look: { neck: 'pearl' } });
   const p = F.W(0, -10); place('fashion', 'FASHION HOUSE (ร้านเสื้อผ้า & สกิน)', '👗', p[0], p[1], 'fashion', { d: 'สกินตัวละคร ' + FA.skins.length + ' แบบ · หมวก แว่น หน้ากาก เครื่องประดับ ปีก กระเป๋า — ลองก่อนซื้อ', color: '#e04fb8' });
 }
@@ -11212,7 +11296,7 @@ Object.assign(Fashion, {
       window.addEventListener('mousemove', e => { const u = this.ui; if (u && u.drag !== null) { u.spin += (e.clientX - u.drag) * 0.012; u.drag = e.clientX; } });
       el.addEventListener('touchstart', e => { if (this.ui && e.target === el && e.touches[0]) this.ui.drag = e.touches[0].clientX; }, { passive: true }); el.addEventListener('touchend', () => { if (this.ui) this.ui.drag = null; });
       el.addEventListener('touchmove', e => { const u = this.ui; if (u && u.drag !== null && e.touches[0]) { u.spin += (e.touches[0].clientX - u.drag) * 0.012; u.drag = e.touches[0].clientX; } }, { passive: true }); }
-    RPUI.show({ title: '👗 FASHION HOUSE', cls: 'fash', key: 'KeyB', stay: true, tab: 'skin', tabs: this.TABS, hint: 'ลากเมาส์ที่ตัวละครเพื่อหมุน · ลอง = สวมดูฟรี · B / Esc = ออก', render: (B, tab) => this.render(B, tab), onClose: () => this.close() });
+    RPUI.show({ title: '👗 FASHION HOUSE', cls: 'fash', key: 'KeyE', stay: true, tab: 'skin', tabs: this.TABS, hint: 'ลากเมาส์ที่ตัวละครเพื่อหมุน · ลอง = สวมดูฟรี · E / Esc = ออก', render: (B, tab) => this.render(B, tab), onClose: () => this.close() });
   },
   close() {
     const u = this.ui; if (!u) return; this.ui = null; this.endPreview(); $('rpm').classList.remove('fashMode'); const P = Game.player; if (P) { P.h = u.h; Cam.yaw = u.h; } RP.persist();
@@ -11395,7 +11479,7 @@ const TuneUI = {
     if (RPUI.open) return; this.car = car; this.rec = this.recOf(car); this.tab = 'perf'; this.pick = this.rec ? this.rec.c : 0xff3b3b; this.open = true;
     const owned = !!this.rec, tabs = owned ? [{ id: 'perf', label: '🔧 สมรรถนะ' }, { id: 'paint', label: '🎨 สี' }, { id: 'extra', label: '✨ ตกแต่ง' }, { id: 'fix', label: '🛠 ซ่อม' }] : [{ id: 'fix', label: '🛠 ซ่อม' }];
     if (!owned) this.tab = 'fix';
-    RPUI.show({ title: "🏁 PAY 'N' SPRAY · ร้านแต่งรถ  ·  " + car.T.name, key: 'KeyB', hint: 'B / Esc = ปิด · เปลี่ยนสีดูตัวอย่างบนรถได้เลย', cls: 'tune', tabs, onClose: () => this.close(), render: (B, tab) => this.render(B, tab) });
+    RPUI.show({ title: "🏁 PAY 'N' SPRAY · ร้านแต่งรถ  ·  " + car.T.name, key: 'KeyE', hint: 'E / Esc = ปิด · เปลี่ยนสีดูตัวอย่างบนรถได้เลย', cls: 'tune', tabs, onClose: () => this.close(), render: (B, tab) => this.render(B, tab) });
   },
   close() { this.open = false; const c = this.car, r = this.rec; if (c && r && Cars.includes(c)) { try { c.setPaint(r.c); if (c.T.bike && !(r.m && r.m.q)) c.bikeTint(null); c.applyTune(r.m); } catch (e) { } } this.car = null; this.rec = null; },
   perfLine(c) {
@@ -11465,7 +11549,7 @@ const TuneUI = {
 //  HUD, radar, full map, menus, save
 // ============================================================================
 const $ = id => document.getElementById(id);
-const KEYS_HTML = [['W A S D', 'เดิน / ขับ'], ['Shift', 'วิ่งเร็ว'], ['Ctrl / C', 'ย่อตัว'], ['Space', 'กระโดด / เบรกมือ'], ['เมาส์', 'หมุนกล้อง'], ['คลิกซ้าย', 'ยิง / ต่อย'], ['คลิกขวา', 'เล็ง'], ['1-5 / ล้อเมาส์', 'เปลี่ยนอาวุธ'], ['R', 'รีโหลด / เปลี่ยนวิทยุ(ในรถ)'], ['F / E', 'ขึ้น-ลงรถ / ปล้นรถ'], ['V', 'เปลี่ยนมุมกล้องรถ'], ['H', 'บีบแตร'], ['L', 'ไฟหน้า'], [', . J', 'ไฟเลี้ยวซ้าย / ขวา / ไฟฉุกเฉิน (ในรถ)'], ['M / Tab', 'แผนที่ + ปักหมุด'], ['ลูกศร ซ้าย/ขวา', 'หมุนกล้อง (สำรอง)'], ['I', 'กระเป๋า (กิน/ดื่ม/ทิ้ง)'], ['K', 'โทรศัพท์ (ต้องซื้อก่อน)'], ['N', 'รับของเด็กใหม่ (ที่กล่องกลางเมือง)'], ['B', 'เปิดเมนูร้าน/ตลาด/โรงรถ/คราฟ'], ['G (กดค้าง)', 'เก็บผลผลิต/ขุดแร่ · ตกปลา'], ['T / Enter', 'แชต (ออนไลน์)'], ['กดค้าง P', 'รายชื่อผู้เล่น (ออนไลน์)'], ['U', 'เข้าเวร / ออกเวร (เฉพาะคนที่แอดมินให้อาชีพ)'], ['Q / Z', 'สกิลอาชีพ: ตำรวจ Q กุญแจมือ · Z ใบสั่ง / หมอ Q รักษา-ชุบชีวิต / ช่าง Q ซ่อมรถ'], ['Esc', 'หยุดเกม']].map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
+const KEYS_HTML = [['W A S D', 'เดิน / ขับ'], ['Shift', 'วิ่งเร็ว'], ['Ctrl / C', 'ย่อตัว'], ['Space', 'กระโดด / เบรกมือ'], ['เมาส์', 'หมุนกล้อง'], ['คลิกซ้าย', 'ยิง / ต่อย'], ['คลิกขวา', 'เล็ง'], ['1-5 / ล้อเมาส์', 'เปลี่ยนอาวุธ'], ['R', 'รีโหลด / เปลี่ยนวิทยุ(ในรถ)'], ['F (E)', 'ขึ้น-ลงรถ / ปล้นรถ'], ['E', 'เปิดร้าน / ตลาด / โรงรถ (เมื่อยืนในจุดนั้น)'], ['กดค้าง B', 'พูดผ่านไมค์ (ได้ยินเฉพาะคนที่อยู่ใกล้)'], ['V', 'เปลี่ยนมุมกล้องรถ'], ['H', 'บีบแตร'], ['L', 'ไฟหน้า'], [', . J', 'ไฟเลี้ยวซ้าย / ขวา / ไฟฉุกเฉิน (ในรถ)'], ['M / Tab', 'แผนที่ + ปักหมุด'], ['ลูกศร ซ้าย/ขวา', 'หมุนกล้อง (สำรอง)'], ['I', 'กระเป๋า (กิน/ดื่ม/ทิ้ง)'], ['K', 'โทรศัพท์ (ต้องซื้อก่อน)'], ['N', 'รับของเด็กใหม่ (ที่กล่องกลางเมือง)'], ['B', 'เปิดเมนูร้าน/ตลาด/โรงรถ/คราฟ'], ['G (กดค้าง)', 'เก็บผลผลิต/ขุดแร่ · ตกปลา'], ['T / Enter', 'แชต (ออนไลน์)'], ['กดค้าง P', 'รายชื่อผู้เล่น (ออนไลน์)'], ['U', 'เข้าเวร / ออกเวร (เฉพาะคนที่แอดมินให้อาชีพ)'], ['Q / Z', 'สกิลอาชีพ: ตำรวจ Q กุญแจมือ · Z ใบสั่ง / หมอ Q รักษา-ชุบชีวิต / ช่าง Q ซ่อมรถ'], ['Esc', 'หยุดเกม']].map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
 const MapImg = { c: null, cityC: null, R: 0, k: 1, S: 2048, Mc: 0, kc: 1, built: false };
 function buildMapImage() {
   const S = MapImg.S, R = WORLD, k = S / (2 * R), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); MapImg.R = R; MapImg.k = k; MapImg.c = c;
@@ -11726,7 +11810,7 @@ function boot() {
   Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImage(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
   { const sq = $('sQuality'); sq.setAttribute('data-quality', '1'); QualityUI.refresh(); sq.onchange = e => QualityUI.set(e.target.value);
     const bind = (id, get, fn, isChk) => { const el = $(id); if (isChk) { el.checked = !!get(); el.onchange = () => { fn(el.checked); try { Game.save(); } catch (e) { } }; } else { el.value = get(); el.oninput = () => fn(+el.value); el.onchange = () => { try { Game.save(); } catch (e) { } }; } };
-    $('sSens').value = Settings.sens; $('sSens').oninput = e => { Settings.sens = +e.target.value; }; $('sVol').value = Settings.volume; $('sVol').oninput = e => Sound.setVolume(+e.target.value);
+    $('sSens').value = Settings.sens; $('sSens').oninput = e => { Settings.sens = +e.target.value; }; $('sVol').value = Settings.volume; $('sVol').oninput = e => Sound.setVolume(+e.target.value); $('sVoice').value = Prox.vol; $('sVoice').oninput = e => Prox.setVol(+e.target.value);
     bind('sMus', () => Settings.musicVol, v => Sound.setMusic(v)); bind('sSfx', () => Settings.sfxVol, v => Sound.setSfx(v)); bind('sFov', () => Settings.fov, v => { Settings.fov = v; });
     bind('sInv', () => Settings.invertY, v => { Settings.invertY = v; }, true); bind('sFps', () => Settings.showFps, v => { Settings.showFps = v; }, true);
     $('sTime').onchange = e => { Atmos.daySec = +e.target.value; }; }
@@ -11736,7 +11820,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);

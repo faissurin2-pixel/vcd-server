@@ -640,7 +640,18 @@ function endCall(call, why) {
   send(a, { t: 'callst', st: stA, k: b.key, w: b.name, dur }); send(b, { t: 'callst', st: stB, k: a.key, w: a.name, dur });
   send(a, inboxOf(a.u)); send(b, inboxOf(b.u));
 }
+const VOX_R = 30, VOX_MAX = 8; // proximity voice: hearing range (m) and the most listeners one frame is copied to
+function onProx(c, buf) { // 0x02 + mu-law samples from a player holding the talk key -> 0x02 + sender id (u16 LE) + samples, to everyone within VOX_R
+  if (!c.vox || c.muted || !c.st || (c.call && c.call.st === 'on')) return; const n = buf.length; if (n < 20 || n > 700) return;
+  const now = Date.now(); c.aTok = Math.min(100, (c.aTok == null ? 100 : c.aTok) + (now - (c.aT || now)) / 1000 * 60); c.aT = now; if (--c.aTok < 0) { c.aTok = 0; return; } c.lastSeen = now;
+  const x = c.st.p[0], z = c.st.p[2], near = [];
+  for (const o of clients.values()) { if (o === c || !o.st || o.ws.readyState !== 1 || o.ws.bufferedAmount > 120000) continue; const dx = o.st.p[0] - x, dz = o.st.p[2] - z, d2 = dx * dx + dz * dz; if (d2 <= VOX_R * VOX_R) near.push([d2, o]); }
+  if (!near.length) return; if (near.length > VOX_MAX) { near.sort((a, b) => a[0] - b[0]); near.length = VOX_MAX; }
+  const out = Buffer.allocUnsafe(n + 2); out[0] = 2; out.writeUInt16LE(c.id & 0xffff, 1); buf.copy(out, 3, 1);
+  for (const [, o] of near) { try { o.ws.send(out, { binary: true }); } catch (e) { } }
+}
 function onAudio(c, buf) { // one binary frame = 0x01 + G.711 mu-law samples (8 kHz mono); relayed untouched to the other side of the call
+  if (Buffer.isBuffer(buf) && buf[0] === 2) return onProx(c, buf);
   const call = c.call; if (!call || call.st !== 'on' || !Buffer.isBuffer(buf)) return; const n = buf.length; if (n < 2 || n > 1100) return;
   const now = Date.now(); c.aTok = Math.min(100, (c.aTok == null ? 100 : c.aTok) + (now - (c.aT || now)) / 1000 * 60); c.aT = now; if (--c.aTok < 0) { c.aTok = 0; return; }
   c.lastSeen = now; const p = call.a === c ? call.b : call.a; if (p.ws.readyState !== 1 || p.ws.bufferedAmount > 120000) return; try { p.ws.send(buf, { binary: true }); } catch (e) { }
@@ -705,6 +716,7 @@ function onMessage(c, raw) {
     case 'call': callStart(c, m); break;
     case 'callans': callAnswer(c, m); break;
     case 'callend': callHang(c); break;
+    case 'vox': c.vox = m.on ? 1 : 0; break;
     case 'cmute': { const call = c.call; if (call && call.st === 'on') send(call.a === c ? call.b : call.a, { t: 'cmute', on: m.on ? 1 : 0 }); break; }
     case 'agrant': { if (!isAdminC(c) || now - (c.lastGr || 0) < 400) return; c.lastGr = now; adminGrant(c, m); break; } // structured admin grant from the panel (no chat rate limit, still admin-only)
     case 'pg': { if (m.n === c.pgN && c.pgT) { c.ping = Math.round(now - c.pgT); c.pgT = 0; } break; }
