@@ -370,7 +370,7 @@ function removeClient(c) {
 //  keeps the riders in the snapshot (flag 128 = hidden inside a car) and ends the ride when the driver leaves, dies or drives off without them.
 //  c.pax = driver's setting: 0 everyone, 1 friends only, 2 nobody.  c.ride = { o: driver client, car: driver's car id, seat 1..3 }
 // ================================================================
-const PAX = { MAX: 3, BOARD: 8, RANGE: 60 }; const BIKE_T = new Set(['wave110', 'wave110i', 'wave125', 'wave125i', 'giorno', 'serpico']); // two-wheelers carry the rider plus ONE pillion passenger // RANGE is generous on purpose: the rider is streamed from an interpolated copy of the car, so at 200 km/h it lags a few car lengths behind the driver
+const PAX = { MAX: 3, BOARD: 8, RANGE: 60 }; const BIKE_T = new Set(['wave110', 'wave110i', 'wave125', 'wave125i', 'giorno', 'serpico', 'wave125red', 'rangsit', 'forza350', 's1000rr', 'h2r', 'knuckle']); // two-wheelers carry the rider plus ONE pillion passenger // RANGE is generous on purpose: the rider is streamed from an interpolated copy of the car, so at 200 km/h it lags a few car lengths behind the driver
 function paxOf(o) { const l = []; for (const c of clients.values()) if (c.ride && c.ride.o === o) l.push(c); return l; }
 function paxSend(o) { if (o && clients.has(o.id)) send(o, { t: 'pax', l: paxOf(o).map(p => ({ id: p.id, n: p.name, s: p.ride.seat })) }); }
 function rideEnd(c, why) { const r = c.ride; if (!r) return; taxiOnRideEnd(c); c.ride = null; if (c.st) c.st.f = (c.st.f | 0) & ~128; if (why && clients.has(c.id)) send(c, { t: 'rx', m: why }); paxSend(r.o); }
