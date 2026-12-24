@@ -360,9 +360,12 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 #rpm:has(.rpPanel.tune) .rpPanel{pointer-events:auto;width:min(520px,94vw);max-height:90vh}
 
 /* proximity voice */
-#micHud { position: fixed; left: 16px; bottom: 120px; z-index: 30; min-width: 190px; padding: 8px 12px 10px; border-radius: 10px; background: rgba(10,14,20,.78); color: #cfe6ff; font: 600 13px/1.2 system-ui, sans-serif; border: 1px solid rgba(120,170,255,.35); pointer-events: none; }
-#micHud.live { border-color: #5dff9a; color: #eafff2; }
-#micHud i { display: block; height: 5px; width: 0; margin-top: 7px; border-radius: 3px; background: #5dff9a; transition: width .08s linear; }
+#micHud { position: fixed; left: 16px; top: 14px; z-index: 30; min-width: 150px; padding: 6px 11px 7px; border-radius: 9px; background: rgba(10,14,20,.7); color: #8fa3b8; font: 600 12px/1.2 system-ui, sans-serif; border: 1px solid rgba(140,160,185,.3); pointer-events: none; }
+#micHud.m_on { background: rgba(8,40,22,.82); border-color: #5dff9a; color: #eafff2; box-shadow: 0 0 12px rgba(93,255,154,.35); }
+#micHud.m_ask { border-color: #ffd36b; color: #ffe9b0; }
+#micHud.m_bad { border-color: #ff6b6b; color: #ffb4b4; }
+#micHud i { display: block; height: 4px; width: 0; margin-top: 6px; border-radius: 3px; background: #5dff9a; transition: width .08s linear; }
+#micHud:not(.m_on) i { display: none; }
 #micHud.hidden { display: none; }
 .ntag.talk::before { content: '🎤 '; }
 .ntag.talk { color: #8bffb4; }
@@ -10759,12 +10762,14 @@ const Prox = Object.assign(Object.create(Voice), {
     const now = performance.now();
     if (this.ctx && this.spk.size) { this.listen(); for (const [id, S] of this.spk) { if (now - S.last > 6000) { try { S.pn.disconnect(); } catch (e) { } this.spk.delete(id); continue; } if (now - S.last < 700) this.place(S, id); } }
     if (this.closeT && now > this.closeT && !this.want) { this.closeT = 0; this.closeMic(); this.paint(); }
-    if ((this.tagT -= dt) <= 0) { this.tagT = 0.12; for (const [id, rp] of Net.players) { const S = this.spk.get(id), on = !!S && now - S.last < 450 && S.lvl > 0.01; if (rp.tag && rp.tag.classList.contains('talk') !== on) rp.tag.classList.toggle('talk', on); } if (this.talking) this.paint(); }
+    if ((this.tagT -= dt) <= 0) { this.tagT = 0.12; for (const [id, rp] of Net.players) { const S = this.spk.get(id), on = !!S && now - S.last < 450 && S.lvl > 0.01; if (rp.tag && rp.tag.classList.contains('talk') !== on) rp.tag.classList.toggle('talk', on); } this.paint(); }
   },
-  paint() {
-    const el = document.getElementById('micHud'); if (!el) return; const on = this.want || this.talking;
-    el.classList.toggle('hidden', !on); if (!on) return; el.classList.toggle('live', this.talking);
-    el.firstElementChild.textContent = this.talking ? '🎤 กำลังพูด · คนรอบตัวได้ยิน' : '🎤 กำลังขอสิทธิ์ไมค์…'; const b = el.lastElementChild; b.style.width = Math.round(clamp(this.lvl * 6, 0, 1) * 100) + '%';
+  paint() { // always-visible mic badge while online: off (grey) / asking / on (green, with level) / unavailable (red)
+    const el = document.getElementById('micHud'); if (!el) return; const show = !!(Net.online && Game.state === 'play');
+    el.classList.toggle('hidden', !show); if (!show) return;
+    const st = this.talking ? 'on' : this.want ? 'ask' : this.micOk === false ? 'bad' : 'off'; if (el.dataset.st !== st) { el.dataset.st = st; el.className = 'm_' + st; }
+    const tx = { on: '🎤 ไมค์เปิด · กำลังพูด', ask: '🎤 กำลังขอสิทธิ์ไมค์…', bad: '🎤✕ ใช้ไมค์ไม่ได้ · กดค้าง B ลองใหม่', off: '🎤✕ ไมค์ปิด · กดค้าง B เพื่อพูด' }[st]; if (el.firstElementChild.textContent !== tx) el.firstElementChild.textContent = tx;
+    el.lastElementChild.style.width = st === 'on' ? Math.round(clamp(this.lvl * 6, 0, 1) * 100) + '%' : '0';
   },
   reset() { this.release(); this.closeMic(); for (const S of this.spk.values()) { try { S.pn.disconnect(); } catch (e) { } } this.spk.clear(); const c = this.ctx; this.ctx = null; this.out = null; if (c) { try { c.close(); } catch (e) { } } this.paint(); },
 });
