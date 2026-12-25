@@ -174,7 +174,7 @@ function dutyOff(c, quiet) { if (!c.duty) return; c.duty = false; c.dutyAcc = 0;
 function uncuff(v, why) { if (!v.cuff) return; v.cuff = null; send(v, { t: 'cuff', on: 0, why: why || '' }); bcast({ t: 'cuffst', id: v.id, on: 0 }); }
 function setCareer(u, cr, by) {
   const old = careerOf(u); u.profile.career = cr; Store.mark(); Store.flush(); const t = online.get(u.name.toLowerCase());
-  if (t) { if (old !== careerOf(u)) dutyOff(t); send(t, { t: 'career', cr: careerOf(u) || '' }); pushVault(t); rosterDirty = true; if (cr) send(t, { t: 'chat', id: 0, name: 'ระบบ', m: '🎖 คุณได้รับอาชีพ ' + CAREERS[cr].ic + ' ' + CAREERS[cr].n + ' จากแอดมิน (ติดบัญชีถาวร) — กด U เพื่อเข้าเวร' }); }
+  if (t) { if (old !== careerOf(u)) dutyOff(t); send(t, { t: 'career', cr: careerOf(u) || '' }); pushVault(t); rosterDirty = true; if (cr) send(t, { t: 'chat', id: 0, name: 'ระบบ', m: '🎖 คุณได้รับอาชีพ ' + CAREERS[cr].ic + ' ' + CAREERS[cr].n + ' จากแอดมิน (ติดบัญชีถาวร) — ไปเข้าเวรที่' + (RPD.work && RPD.work[cr] ? RPD.work[cr].n : 'ที่ทำงาน') + ' (กด U)' }); }
   log('* career', u.name, old || '-', '->', cr || '-', 'by', by ? by.name : 'console');
   return { online: !!t, env: !!cfg.careers[String(u.name).toLowerCase()] };
 }
@@ -696,7 +696,9 @@ function onMessage(c, raw) {
       c.u.profile.pvpDeaths++; if (k && k !== c) k.u.profile.pvpKills++; Store.mark();
       bcast({ t: 'kill', k: k ? k.id : 0, v: c.id, w: lh ? lh.w : (m.w === 'wasted' ? 'wasted' : ''), kk: k ? k.u.profile.pvpKills : 0, vd: c.u.profile.pvpDeaths }); break;
     }
-    case 'cduty': { const cr = careerOf(c.u); if (!cr) return; const on = !!m.on; if (on === !!c.duty) return; if (now - (c.lastDuty || 0) < 1500) return; c.lastDuty = now; if (on) { c.duty = true; c.dutyAcc = 0; c.lastMoveT = now; bcast({ t: 'cduty', id: c.id, cr, du: 1 }); rosterDirty = true; log('~ on duty', c.name, cr); } else { dutyOff(c); log('~ off duty', c.name, cr); } break; }
+    case 'cduty': { const cr = careerOf(c.u); if (!cr) return; const on = !!m.on; if (on === !!c.duty) return; if (now - (c.lastDuty || 0) < 1500) return; c.lastDuty = now; if (on) { const wk = RPD.work && RPD.work[cr], q = c.st && c.st.p; // duty can only be started at the workplace of your own career (position is the client's last reported one; +6 m for lag)
+        if (!wk || !q || !(Math.hypot(q[0] - wk.x, q[2] - wk.z) <= wk.r + 6)) { sys('ต้องไปเข้าเวรที่' + (wk ? wk.n : 'ที่ทำงาน') + 'ก่อน', c); return; }
+        c.duty = true; c.dutyAcc = 0; c.lastMoveT = now; bcast({ t: 'cduty', id: c.id, cr, du: 1 }); rosterDirty = true; log('~ on duty', c.name, cr); } else { dutyOff(c); log('~ off duty', c.name, cr); } break; }
     case 'cact': { const cr = careerOf(c.u); if (!cr || !c.duty || !c.alive || !c.st) return; if (now - (c.lastAct || 0) < 500) return; c.lastAct = now; careerAct(c, cr, m); break; }
     case 'csvc': { const sv = c.svc; c.svc = null; if (!sv || now - sv.t > 20000) return; const by = clients.get(sv.by); if (by && by.duty && String(m.k) === sv.k) svcPay(by, c, sv.k); break; }
     case 'give': { // item gift to a nearby player. Value moves between the two net-worth allowances, so the anti-cheat sees a transfer instead of income
