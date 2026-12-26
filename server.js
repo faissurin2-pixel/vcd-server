@@ -169,9 +169,15 @@ const CAREERS = { police: { n: 'ตำรวจ', ic: '🚓', pay: 500 }, doctor
 const CAREER_WORDS = { police: 'police', cop: 'police', 'ตำรวจ': 'police', doctor: 'doctor', doc: 'doctor', 'หมอ': 'doctor', mechanic: 'mechanic', mech: 'mechanic', 'ช่าง': 'mechanic', 'ช่างซ่อม': 'mechanic', none: null, off: null, remove: null, 'ถอด': null, 'ไม่มี': null };
 const parseCareer = w => { w = String(w || '').trim().toLowerCase(); return Object.prototype.hasOwnProperty.call(CAREER_WORDS, w) ? CAREER_WORDS[w] : undefined; }; // undefined = not a career word, null = remove
 const careerOf = u => { const k = cfg.careers[String(u.name).toLowerCase()] || (u.profile && u.profile.career); return CAREERS[k] ? k : null; };
-const SALARY_SEC = Math.max(5, +E.CAREER_SALARY_SEC || 300), CUFF_MS = 45000, SVC_CAP_HOUR = 4000, SVC_PAY = { heal: 200, rev: 400, repair: 250 };
+const SALARY_SEC = Math.max(5, +E.CAREER_SALARY_SEC || 300), CUFF_MS = 120000, CUFF_ESC_MS = 180000, JAIL_S = 100, SVC_CAP_HOUR = 4000, SVC_PAY = { heal: 200, rev: 400, repair: 250, jail: 300 };
 function dutyOff(c, quiet) { if (!c.duty) return; c.duty = false; c.dutyAcc = 0; for (const v of clients.values()) if (v.cuff && v.cuff.by === c.id) uncuff(v, 'ตำรวจออกจากเวร'); if (!quiet) bcast({ t: 'cduty', id: c.id, cr: careerOf(c.u) || '', du: 0 }); rosterDirty = true; }
 function uncuff(v, why) { if (!v.cuff) return; v.cuff = null; send(v, { t: 'cuff', on: 0, why: why || '' }); bcast({ t: 'cuffst', id: v.id, on: 0 }); }
+function jailGo(v, secs, by) { // lock a player in the cells of the police station for secs seconds (also survives a reconnect)
+  const now = Date.now(); secs = clamp(Math.floor(secs) || JAIL_S, 10, 1800); if (v.cuff) uncuff(v, 'ส่งเข้าห้องขัง'); if (v.ride) rideEnd(v, 'ถูกจับเข้าคุก');
+  v.jail = { until: now + secs * 1000, by: by ? by.name : '' }; v.u.jailUntil = v.jail.until; Store.mark(); const w = RPD.work && RPD.work.police; if (w) v.tpTo = { x: w.x, z: w.z, until: now + TP.WAIT };
+  send(v, { t: 'jail', on: 1, s: secs, by: by ? by.name : '' }); sys('🔒 ' + v.name + ' ถูกจับเข้าห้องขัง ' + secs + ' วินาที' + (by ? ' (โดย ' + by.name + ')' : '')); log('~ jail', v.name, secs + 's', by ? 'by ' + by.name : '');
+}
+function jailFree(v, why) { if (!v.jail) return; v.jail = null; v.u.jailUntil = 0; Store.mark(); const w = RPD.work && RPD.work.police; if (w) v.tpTo = { x: w.x, z: w.z, until: Date.now() + TP.WAIT }; send(v, { t: 'jail', on: 0, why: why || '' }); log('~ jail end', v.name, why || ''); }
 function setCareer(u, cr, by) {
   const old = careerOf(u); u.profile.career = cr; Store.mark(); Store.flush(); const t = online.get(u.name.toLowerCase());
   if (t) { if (old !== careerOf(u)) dutyOff(t); send(t, { t: 'career', cr: careerOf(u) || '' }); pushVault(t); rosterDirty = true; if (cr) send(t, { t: 'chat', id: 0, name: 'ระบบ', m: '🎖 คุณได้รับอาชีพ ' + CAREERS[cr].ic + ' ' + CAREERS[cr].n + ' จากแอดมิน (ติดบัญชีถาวร) — ไปเข้าเวรที่' + (RPD.work && RPD.work[cr] ? RPD.work[cr].n : 'ที่ทำงาน') + ' (กด U)' }); }
@@ -189,8 +195,14 @@ function careerAct(c, cr, m) {
   if (cr === 'police' && k === 'cuff') {
     if (dist > 5) return sys('ผู้ต้องสงสัยอยู่ไกลเกินไป (ต้องอยู่ใกล้ไม่เกิน 5 ม.)', c);
     if (v.cuff) { if (v.cuff.by === c.id) { uncuff(v, 'ตำรวจปล่อยตัว'); sys('🔓 ปลดกุญแจมือ ' + v.name, c); } return; }
-    if (!v.alive || v.ride || v.admin || v.st.c) return sys('ใส่กุญแจมือคนนี้ไม่ได้ (ต้องไม่อยู่ในรถ และไม่ใช่แอดมิน)', c);
-    v.cuff = { by: c.id, until: now + CUFF_MS }; send(v, { t: 'cuff', on: 1, by: c.name, s: CUFF_MS / 1000 }); bcast({ t: 'cuffst', id: v.id, on: 1 }); sys('🔗 ' + c.name + ' ใส่กุญแจมือ ' + v.name); log('~ cuff', c.name, '->', v.name);
+    if (!v.alive || v.ride || isAdminC(v) || v.st.c || v.jail) return sys('ใส่กุญแจมือคนนี้ไม่ได้ (ต้องไม่อยู่ในรถ ไม่ได้อยู่ในคุก และไม่ใช่แอดมิน)', c);
+    v.cuff = { by: c.id, until: now + CUFF_MS }; send(v, { t: 'cuff', on: 1, by: c.name, bid: c.id, s: CUFF_MS / 1000 }); bcast({ t: 'cuffst', id: v.id, on: 1 }); sys('🔗 ' + c.name + ' ใส่กุญแจมือ ' + v.name); log('~ cuff', c.name, '->', v.name);
+  } else if (cr === 'police' && k === 'escort') { // the suspect walks behind the officer until released / jailed
+    if (!v.cuff || v.cuff.by !== c.id) return; v.cuff.esc = !v.cuff.esc; if (v.cuff.esc) v.cuff.until = now + CUFF_ESC_MS; send(v, { t: 'cuffesc', on: v.cuff.esc ? 1 : 0 }); sys(v.cuff.esc ? '🚶 คุมตัว ' + v.name + ' เดินตามคุณ (กด X อีกครั้งเพื่อให้หยุด)' : '✋ ให้ ' + v.name + ' หยุดอยู่กับที่', c);
+  } else if (cr === 'police' && k === 'jail') { // only at the police station, only a suspect this officer has cuffed
+    const wk = RPD.work && RPD.work.police, q = c.st.p; if (!wk || !(Math.hypot(q[0] - wk.x, q[2] - wk.z) <= wk.r + 6)) return sys('ต้องพาตัวมาที่สถานีตำรวจก่อนถึงจะส่งเข้าห้องขังได้', c);
+    if (!v.cuff || v.cuff.by !== c.id) return sys('ต้องเป็นคนที่คุณใส่กุญแจมืออยู่เท่านั้น', c); if (dist > 8) return sys('ผู้ต้องหาอยู่ไกลเกินไป', c);
+    jailGo(v, JAIL_S, c); svcPay(c, v, 'jail');
   } else if (cr === 'police' && k === 'fine') {
     const n = clamp(Math.floor(num(m.n)), 50, 5000); if (dist > 10) return sys('ผู้ถูกปรับอยู่ไกลเกินไป', c); c.fineT = c.fineT || {}; if (now - (c.fineT[v.id] || 0) < 20000) return sys('เพิ่งออกใบสั่งให้คนนี้ รอสักครู่', c); c.fineT[v.id] = now; v.fineLog = (v.fineLog || []).filter(e => now - e[0] < 600000); if (v.fineLog.reduce((a, e) => a + e[1], 0) + n > 5000) return sys('คนนี้ถูกปรับไปแล้วเมื่อสักครู่ (สูงสุด $5,000 ต่อ 10 นาที)', c); v.fineLog.push([now, n]);
     send(v, { t: 'fined', n, by: c.name }); sys('🧾 ออกใบสั่ง ' + v.name + ' ' + money$(n) + ' แล้ว', c); log('~ fine', c.name, '->', v.name, n);
@@ -356,6 +368,8 @@ function addClient(ws, u, key, ip, adm) {
   send(c, { t: 'welcome', id: c.id, name: c.name, admin: isAdminC(c) ? 1 : 0, profile: profileOut(u), server: { name: cfg.serverName, max: cfg.maxPlayers, hz: cfg.tickHz, daySec: cfg.daySec }, players: [...clients.values()].filter(o => o !== c).map(pub), world: { h: +worldHour().toFixed(3), rain: world.rainTarget, sp: SPD } });
   send(c, inboxOf(u)); if (pendTotal(u) > 0) send(c, { t: 'pend', a: pendTotal(u) });
   if (adm) { send(c, { t: 'adm', on: 1 }); log('* admin login for', c.name); }
+  if (isAdminC(c)) send(c, { t: 'god', on: godOn(c) ? 1 : 0 });
+  if ((u.jailUntil || 0) > Date.now()) { c.jail = { until: u.jailUntil, by: '' }; const w = RPD.work && RPD.work.police; if (w) c.tpTo = { x: w.x, z: w.z, until: Date.now() + TP.WAIT * 3 }; send(c, { t: 'jail', on: 1, s: Math.ceil((u.jailUntil - Date.now()) / 1000), resume: 1 }); }
   rosterDirty = true; bcast({ t: 'join', p: pub(c) }, c); sys('➜ ' + c.name + ' เข้าร่วมเกม'); log('+ join', c.name, '(' + clients.size + ')');
   ws.on('message', (d, bin) => { if (bin) return onAudio(c, d); onMessage(c, d); });
   ws.on('close', () => removeClient(c)); ws.on('error', () => { });
@@ -677,11 +691,11 @@ function onMessage(c, raw) {
       bcast({ t: 'chat', id: c.id, name: c.name, m: filterBad(text) }); break;
     }
     case 'fire': { // gunshot / melee swing, shown to everybody else
-      const w = WEAPONS[m.w] && m.w !== 'car' && m.w !== 'expl' ? m.w : null; if (!w || !c.alive || c.cuff) return; if (now - c.lastFire < 40) return; c.lastFire = now;
+      const w = WEAPONS[m.w] && m.w !== 'car' && m.w !== 'expl' ? m.w : null; if (!w || !c.alive || c.cuff || c.jail) return; if (now - c.lastFire < 40) return; c.lastFire = now;
       const o = { t: 'fire', id: c.id, w }; if (finite(m.o, 3) && finite(m.d, 3)) { o.o = m.o.slice(0, 3).map(v => Math.round(v * 100) / 100); o.d = m.d.slice(0, 3).map(v => Math.round(v * 1000) / 1000); } bcast(o, c); break;
     }
     case 'hit': { // shooter-reported damage on another player, plausibility-checked then forwarded to the victim
-      const v = clients.get(m.v | 0); if (!v || v === c || !c.alive || c.cuff || !v.alive || !c.st || !v.st) return; const wk = WEAPONS[m.w] ? m.w : null; if (!wk) return; const W = WEAPONS[wk];
+      const v = clients.get(m.v | 0); if (!v || v === c || !c.alive || c.cuff || c.jail || !v.alive || !c.st || !v.st) return; if (godOn(v)) return; const wk = WEAPONS[m.w] ? m.w : null; if (!wk) return; const W = WEAPONS[wk];
       if (wk === 'car' && (v.ride || c.ride)) return; /* a passenger sitting in a car can neither be run over nor run anybody over */ const d = clamp(num(m.d), 0, W.max); if (d <= 0) return; const dx = c.st.p[0] - v.st.p[0], dz = c.st.p[2] - v.st.p[2]; if (Math.hypot(dx, dz) > W.range + 25) return;
       c.hitBank = Math.min(40, c.hitBank + (now - c.hitT) / 1000 * 30); c.hitT = now; if (--c.hitBank < 0) return; if (now < v.protUntil) return;
       v.lastHurtBy = { id: c.id, w: wk, t: now }; send(v, { t: 'hurt', from: c.id, d, h: m.h ? 1 : 0, w: wk }); break;
@@ -792,7 +806,28 @@ function adminGrant(c, s) {
   if (bad.length) msg += ' · ข้าม: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? ' +' + (bad.length - 4) : '');
   sys(msg, c);
 }
+// ---------------------------------------------------------------- admin take-away: money / bank / a car / items from an account (online or offline)
+// An offline account is edited in place. An online player's own client holds the wallet and the bag, so it is told to remove the things itself
+// ({t:'take'}) and saves; a decrease is always accepted by the net-worth check.
+function adminTake(c, s) {
+  if (!isAdminC(c) || !s || typeof s !== 'object') return; const k = String(s.k || ''), to = String(s.to || '').trim(), u = Store.get(to);
+  if (!u) return sys('ไม่พบบัญชีชื่อ "' + cleanText(to, 20) + '"', c); const t = online.get(u.name.toLowerCase()), pr = u.profile, rp = pr.rp || (pr.rp = emptyRP()); let what = '', msg = null;
+  const all = /^all$/i.test(String(s.n || '')) || s.all, n = all ? Infinity : Math.floor(Number(String(s.n == null ? '' : s.n).replace(/[,_$]/g, '')) || 0);
+  if (k === 'money' || k === 'bank') {
+    if (!all && !(n >= 1)) return sys('ใส่จำนวนเงินที่จะริบ (ตัวเลข หรือ all)', c); const have = Math.floor(pr[k] || 0), take = Math.min(n, have); if (!t && take <= 0) return sys(u.name + ' ไม่มี' + (k === 'bank' ? 'เงินในธนาคาร' : 'เงินสด') + 'ให้ริบ', c); what = (k === 'bank' ? 'เงินในธนาคาร ' : 'เงินสด ') + (t ? (all ? 'ทั้งหมด' : money$(n)) : money$(take));
+    if (t) msg = { t: 'take', k, n: all ? 1e9 : n }; else pr[k] = have - take;
+  } else if (k === 'car') {
+    const key = String(s.car || '').trim().toLowerCase(), allCars = key === 'all'; if (!allCars && !RPD.cars[key]) return sys('ไม่พบรุ่นรถ — ใช้รหัสรุ่น เช่น sedan, skyline หรือ all', c);
+    what = 'รถ ' + (allCars ? 'ทุกคัน' : (CAR_NAMES[key] || key)); if (t) msg = { t: 'take', k: 'car', car: key }; else { const before = rp.cars.length; let done = false; rp.cars = rp.cars.filter(r => { if (allCars) return false; if (!done && r.t === key) { done = true; return false; } return true; }); what += ' (' + (before - rp.cars.length) + ' คัน)'; if (before === rp.cars.length) return sys(u.name + ' ไม่มีรถรุ่นนี้', c); }
+  } else if (k === 'item') {
+    const id = findItem(s.id); if (!id) return sys('ไม่พบไอเท็มนี้ (ใช้รหัสหรือชื่อไทย)', c); if (!all && !(n >= 1)) return sys('ใส่จำนวน (ตัวเลข หรือ all)', c); what = RPD.items[id].n + ' x' + (all ? 'ทั้งหมด' : n);
+    if (t) msg = { t: 'take', k: 'item', id, n: all ? 1e9 : n }; else { const have = rp.inv[id] | 0; if (!have) return sys(u.name + ' ไม่มี ' + RPD.items[id].n, c); const left = all ? 0 : Math.max(0, have - n); if (left) rp.inv[id] = left; else delete rp.inv[id]; }
+  } else return sys('ชนิดที่ริบไม่ถูกต้อง', c);
+  if (t) { send(t, Object.assign(msg, { by: c.name })); } else { Store.mark(); Store.flush(); }
+  log('* take', k, what, '<-', u.name, 'by', c.name); sys('🗑 ริบ ' + what + ' จาก ' + u.name + (t ? ' (ผู้เล่นออนไลน์ — เกมของเขาจะหักให้เอง)' : ' (บัญชีออฟไลน์ — แก้ในบัญชีแล้ว)'), c);
+}
 const isAdminC = c => !!c.admin || cfg.admins.some(n => n.toLowerCase() === c.name.toLowerCase());
+const godOn = c => isAdminC(c) && !c.godOff; // admins are immortal unless they switch it off with /god off
 function stripLive(t) { t.stripUntil = Date.now() + 6000; send(t, { t: 'strip' }); } // player is online: the client drops its guns right away
 function command(c, text) {
   const [cmd, ...rest] = text.slice(1).split(' '), arg = rest.join(' ').trim(), isAdmin = isAdminC(c);
@@ -809,7 +844,7 @@ function command(c, text) {
       if (!crypto.timingSafeEqual(h(arg), h(cfg.adminCode))) { fail(k, 5, 300000); log('! wrong admin code from', c.name, c.ip); return sys('รหัสแอดมินไม่ถูกต้อง', c); }
       c.admin = true; send(c, { t: 'adm', on: 1 }); log('* admin mode ON for', c.name); return sys('✔ เปิดโหมดแอดมินแล้ว (ใช้ได้จนกว่าจะออกจากเกม) — พิมพ์ /help ดูคำสั่ง', c);
     }
-    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · /fine ชื่อ จำนวน (ตำรวจเข้าเวร) · ' + (isAdmin ? '/kick ชื่อ · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /career ชื่อ police|doctor|mechanic|none · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /speed [รุ่นรถ|car|bike] ตัวคูณ · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /tp x z · /tp ชื่อ (วาร์ปไปหาผู้เล่น) · /bring ชื่อ (ดึงผู้เล่นมาหาตัว) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
+    case 'help': return sys('คำสั่ง: /w ชื่อ ข้อความ · /players · /admin รหัส · /fine ชื่อ จำนวน (ตำรวจเข้าเวร) · ' + (isAdmin ? '/kick ชื่อ · /kill ชื่อ · /revive ชื่อ|all · /god on|off · /jail ชื่อ [วินาที] · /unjail ชื่อ · /takemoney ชื่อ จำนวน|all · /takecar ชื่อ รุ่น|all · /takeitem ชื่อ ไอเท็ม [จำนวน|all] · /mute ชื่อ · /unmute ชื่อ · /ban ชื่อ · /unban ชื่อ · /passwd ชื่อ รหัสใหม่ · /career ชื่อ police|doctor|mechanic|none · /clearguns [ชื่อ] · /givemoney ชื่อ|all จำนวน · /giveitem ชื่อ|all ไอเท็ม [จำนวน] · /givecar ชื่อ|all รุ่น · /giveweapon ชื่อ|all อาวุธ · /gacha money|car ชื่อ|all [bronze|silver|gold] · /speed [รุ่นรถ|car|bike] ตัวคูณ · /spawn รุ่นรถ (เสกรถข้างหน้าตัว รวมรถทหาร) · /tp x z · /tp ชื่อ (วาร์ปไปหาผู้เล่น) · /bring ชื่อ (ดึงผู้เล่นมาหาตัว) · /say ข้อความ · /time 0-24 · /rain 0-1 · /admin off' : 'Tab = รายชื่อผู้เล่น'), c);
   }
   if (!isAdmin) return sys('ไม่รู้จักคำสั่ง (พิมพ์ /help)', c);
   switch (cmd.toLowerCase()) {
@@ -841,6 +876,14 @@ function command(c, text) {
       else if (a.length === 1) { const x = parseFloat(a[0]); if (!isFinite(x)) return sys('ใช้: /speed 1.5 · /speed รุ่นรถ|car|bike 2 · /speed รุ่นรถ off · /speed reset', c); SPD.g = +clamp(x, SPD_MIN, SPD_MAX).toFixed(2); }
       else { const k = a[0].toLowerCase(); if (!/^[a-z0-9_]{2,24}$/.test(k)) return sys('ชื่อรุ่นรถไม่ถูกต้อง', c); if (a[1].toLowerCase() === 'off' || a[1] === '1') delete SPD.t[k]; else { const x = parseFloat(a[1]); if (!isFinite(x)) return sys('ใช้: /speed รุ่นรถ 2', c); if (Object.keys(SPD.t).length >= 40 && !(k in SPD.t)) return sys('ตั้งค่าเฉพาะรุ่นได้สูงสุด 40 รายการ', c); SPD.t[k] = +clamp(x, SPD_MIN, SPD_MAX).toFixed(2); } }
       saveState(); bcast(worldMsg()); log('~ vehicle speed', JSON.stringify(SPD), 'by', c.name); return sys('✔ ' + show(), c); }
+    case 'god': { const a = arg.toLowerCase(); c.godOff = a === 'off' || a === '0' ? true : a === 'on' || a === '1' ? false : !c.godOff; send(c, { t: 'god', on: godOn(c) ? 1 : 0 }); return sys(godOn(c) ? '🛡 โหมดอมตะ: เปิด (ไม่ตาย ไม่เจ็บ รถไม่พัง)' : '🛡 โหมดอมตะ: ปิด — คุณตายได้เหมือนผู้เล่นทั่วไป', c); }
+    case 'kill': { const t = byName(arg); if (!t) return sys('ไม่พบผู้เล่นออนไลน์ชื่อนั้น — ใช้: /kill ชื่อ', c); if (!t.alive) return sys(t.name + ' ตายอยู่แล้ว', c); send(t, { t: 'akill', by: c.name }); log('* kill', t.name, 'by', c.name); return sys('☠ สั่งตาย ' + t.name + ' แล้ว', c); }
+    case 'revive': case 'raise': { const T = arg.toLowerCase() === 'all' ? [...clients.values()].filter(x => !x.alive) : [byName(arg)].filter(Boolean); if (!T.length) return sys(arg.toLowerCase() === 'all' ? 'ไม่มีใครตายอยู่' : 'ไม่พบผู้เล่นออนไลน์ชื่อนั้น — ใช้: /revive ชื่อ (หรือ /revive all)', c); for (const t of T) { send(t, { t: 'arev', by: c.name }); log('* revive', t.name, 'by', c.name); } return sys('💖 ชุบชีวิต/ฟื้นพลังชีวิต ' + (T.length === 1 ? T[0].name : T.length + ' คน') + ' แล้ว', c); }
+    case 'jail': { const sp = arg.search(/\s/), nm = sp > 0 ? arg.slice(0, sp) : arg, sec = sp > 0 ? parseInt(arg.slice(sp)) : JAIL_S, t = byName(nm); if (!t) return sys('ไม่พบผู้เล่นออนไลน์ชื่อนั้น — ใช้: /jail ชื่อ [วินาที]', c); if (isAdminC(t) && t !== c) return sys('ขังแอดมินด้วยกันไม่ได้', c); jailGo(t, sec || JAIL_S, c); return sys('🔒 ขัง ' + t.name + ' แล้ว', c); }
+    case 'unjail': { const t = byName(arg); if (!t || !t.jail) return sys('ผู้เล่นคนนี้ไม่ได้ถูกขังอยู่', c); jailFree(t, 'แอดมินปล่อยตัว'); return sys('🔓 ปล่อยตัว ' + t.name + ' แล้ว', c); }
+    case 'takemoney': case 'takebank': { const sp = arg.lastIndexOf(' '), to = sp > 0 ? arg.slice(0, sp) : arg, n = sp > 0 ? arg.slice(sp + 1) : ''; return adminTake(c, { k: cmd.toLowerCase() === 'takebank' ? 'bank' : 'money', to, n }); }
+    case 'takecar': { const sp = arg.lastIndexOf(' '); if (sp < 0) return sys('ใช้: /takecar ชื่อ รุ่นรถ|all', c); return adminTake(c, { k: 'car', to: arg.slice(0, sp), car: arg.slice(sp + 1) }); }
+    case 'takeitem': { const a = arg.split(/\s+/); if (a.length < 2) return sys('ใช้: /takeitem ชื่อ ไอเท็ม [จำนวน|all]', c); const last = a[a.length - 1], num$ = /^(all|\d+)$/i.test(last) && a.length >= 3; return adminTake(c, { k: 'item', to: a[0], id: (num$ ? a.slice(1, -1) : a.slice(1)).join(' '), n: num$ ? last : 'all' }); }
     case 'say': return sys('📢 ' + arg);
     case 'time': { const h = parseFloat(arg); if (isFinite(h)) { setHour(((h % 24) + 24) % 24); bcast(worldMsg()); } return; }
     case 'rain': { const r = clamp(parseFloat(arg) || 0, 0, 1); world.rainTarget = r; world.nextWeather = Date.now() + 240000; bcast(worldMsg()); return; }
@@ -860,6 +903,7 @@ setInterval(() => { // 1 Hz: ping probes, idle kick, weather
   if (now > world.nextWeather) { world.rainTarget = world.rainTarget > 0.1 ? 0 : (Math.random() < 0.45 ? +(0.5 + Math.random() * 0.5).toFixed(2) : 0); world.nextWeather = now + 110000 + Math.random() * 150000; bcast(worldMsg()); }
   for (const c of clients.values()) {
     if (c.cuff && (now > c.cuff.until || !clients.has(c.cuff.by))) uncuff(c, 'หมดเวลา');
+    if (c.jail && now > c.jail.until) jailFree(c, 'ครบเวลาแล้ว');
     if (c.duty) { const cr = careerOf(c.u); if (!cr) { dutyOff(c); continue; } if (now - (c.lastMoveT || 0) < 150000 && c.alive) c.dutyAcc = (c.dutyAcc || 0) + 1; if (c.dutyAcc >= SALARY_SEC) { c.dutyAcc = 0; deliver(c, { k: 'money', n: CAREERS[cr].pay }, CAREERS[cr].ic + ' เงินเดือน' + CAREERS[cr].n); log('~ salary', c.name, cr, CAREERS[cr].pay); } }
   }
   taxiTick(); secN++; if (secN % 10 === 0) bcast(worldMsg()); if (secN % 3 === 0 || rosterDirty) { rosterDirty = false; bcast({ t: 'roster', p: [...clients.values()].map(pub) }); }

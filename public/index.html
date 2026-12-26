@@ -375,7 +375,7 @@ select.admIn{cursor:pointer;min-width:0}select.admIn option{background:#0d0f13;c
 <canvas id="game"></canvas>
 <div id="fpsC" class="hidden"></div>
 <div id="hud" class="hidden">
-  <div id="topright"><div id="clock"></div><div id="money">$0</div><div id="stars"><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i></div><div id="weapon"><span id="wname"></span><b id="wammo"></b></div></div>
+  <div id="topright"><div id="clock"></div><div id="money">$0</div><div id="weapon"><span id="wname"></span><b id="wammo"></b></div></div>
   <div id="radarwrap"><canvas id="radar" width="440" height="440"></canvas><div id="bars"><div class="bar hp"><i id="hpbar"></i></div><div class="bar ar"><i id="arbar"></i></div><div class="bar st"><i id="stbar"></i></div></div><div id="zone"></div></div>
   <div id="speedo"><div id="spd">0</div><small>KM/H</small><div id="gear">N</div><div class="rpm"><i id="rpmbar"></i></div><div class="bar dm"><i id="dmbar"></i></div><div id="radioName"></div><div id="vname"></div></div>
   <div id="objective"><div id="objtitle"></div><div id="objtext"></div><div id="objtime"></div></div>
@@ -6559,7 +6559,7 @@ class Car {
     if (Hooks.onCrash) Hooks.onCrash(this, speed, px, pz);
   }
   damage(amount, lx = 0, lz = 0) {
-    if (this.dead || amount <= 0 || this.invulnerable || this.net) return; amount *= this.T.armor || 1; // (other players' cars are damaged by their owner) this.health = Math.max(0, this.health - amount);
+    if (this.dead || amount <= 0 || this.invulnerable || this.net || (Game.god && this.mode === 'player')) return; amount *= this.T.armor || 1; // (other players' cars are damaged by their owner) this.health = Math.max(0, this.health - amount);
     if (amount > 3 && this.geo && !this.T.mil && !this.T.tex) this.dentAt(lx, lz, clamp(amount / 40, 0.05, 0.4));
     if (this.health <= 0) this.explode();
   }
@@ -8097,24 +8097,9 @@ function carHitActors(dt) {
   }
 }
 // ---------------------------------------------------------------- Wanted level / police response
-const Wanted = {
-  heat: 0, stars: 0, hide: 0, flashT: 0, thresholds: [0, 20, 60, 130, 230, 360], cooldown: 0,
-  add(points, x, z, why) { if (Game.noWanted) return; this.heat = Math.min(420, this.heat + points); this.update(0, why); },
-  setStars(n) { this.heat = this.thresholds[n]; this.update(0); },
-  clear() { this.heat = 0; this.update(0); },
-  update(dt, why) {
-    let s = 0; for (let k = 1; k <= 5; k++) if (this.heat >= this.thresholds[k]) s = k;
-    if (s > Game.wanted) { Game.notify('WANTED LEVEL ' + '★'.repeat(s), 'wanted'); Sound.beep(); }
-    if (s < Game.wanted && dt > 0) Game.notify('WANTED LEVEL LOWERED', 'info');
-    Game.wanted = s; Game.heat = this.heat;
-    if (dt > 0 && s > 0) {
-      let seen = false; const P = Game.player, px = P.car ? P.car.x : P.x, pz = P.car ? P.car.z : P.z;
-      for (const a of Actors) { if (a.kind !== 'cop' || !a.alive) continue; const d = Math.hypot(a.x - px, a.z - pz); if (d < 50 && hasLOS(a.x, a.y + 1.5, a.z, px, 1.2, pz)) { seen = true; break; } }
-      if (!seen) for (const c of Cars) { if (c.mode !== 'police' || c.wreck) continue; const d = Math.hypot(c.x - px, c.z - pz); if (d < 55 && hasLOS(c.x, 1.5, c.z, px, 1.2, pz)) { seen = true; break; } }
-      this.seen = seen; if (seen) this.hide = 0; else this.hide += dt; this.flashT += dt;
-      if (this.hide > 12) this.heat = Math.max(0, this.heat - dt * 3.5);
-    }
-  }
+const Wanted = { // the star / wanted-level system was removed (Dec 26): everything that used to raise heat is now a harmless no-op, Game.wanted stays 0
+  heat: 0, stars: 0, hide: 0, flashT: 0, seen: false, thresholds: [0, 20, 60, 130, 230, 360], cooldown: 0,
+  add() { }, setStars() { }, clear() { }, update() { Game.wanted = 0; Game.heat = 0; }
 };
 const Police = {
   t: 0, fieldT: 0, helis: 0,
@@ -8227,7 +8212,7 @@ Camera_shake = (amt, x, z) => { const d = Math.hypot(x - camera.position.x, z - 
 Game.noise = (x, z, r, src) => { for (const a of Actors) { if (a.kind === 'civ' && a.alive && Math.hypot(a.x - x, a.z - z) < r) a.scare(x, z, 7); } };
 Game.banner = (t, sub, kind) => { Game.bannerQ = { t, sub, kind, age: 0 }; };
 Game.hitMarker = (head) => { Game.hitT = 0.25; Game.hitHead = head; };
-const SPAWN_P = () => cornerPos(6, 6, 0), wpFront = (k, lz) => { const bk = SHOP_BLOCKS[k]; return new ShopFrame(blockC(bk.i), blockC(bk.j), bk.th).W(0, lz); }, HOSPITAL = () => wpFront('hospital', -15), STATION = () => wpFront('police', -14); // in front of the hospital / police station (07n_workplaces.js)
+const SPAWN_P = () => cornerPos(6, 6, 0), wpFront = (k, lz) => { const bk = SHOP_BLOCKS[k]; return new ShopFrame(blockC(bk.i), blockC(bk.j), bk.th).W(0, lz); }, wpAt = (k, lx, lz) => { const bk = SHOP_BLOCKS[k]; return new ShopFrame(blockC(bk.i), blockC(bk.j), bk.th).W(lx, lz); }, JAIL_CELL = i => wpAt('police', i ? 11.0 : 7.4, 7.0), HOSPITAL = () => wpFront('hospital', -15), STATION = () => wpFront('police', -14); // in front of the hospital / police station (07n_workplaces.js)
 class Player extends Actor {
   constructor() {
     super('player'); this.isPlayer = true; this.hp = 100; this.armor = 0; this.stamina = 100; this.weapons = { fists: { mag: 0, reserve: 0 } }; this.cur = 'fists'; this.fireT = 0; this.meleeT = 0; this.meleeHit = -1; this.vy = 0; this.aimHold = 0; this.entering = 0; this.exitT = 0; this.sprint = false; this.crouching = false; this.bustT = 0; this.hitFlash = 0; this.radioOn = true; this.radius = 0.36; this.setWeapon('fists'); this.human.hidden = false;
@@ -8305,6 +8290,7 @@ class Player extends Actor {
     if (Input.down('AltLeft')) speed = Math.min(speed, 1.8); speed *= (pd.lx || pd.ly) ? Math.max(0.4, mag) : 1;
     const yaw = Cam.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
     let mx = (fx * f + rx * s), mz = (fz * f + rz * s); const ml = Math.hypot(mx, mz); let vxT = 0, vzT = 0; if (ml > 0.01) { vxT = mx / Math.max(1, ml) * speed; vzT = mz / Math.max(1, ml) * speed; }
+    const esc = Career.escortVel(); if (esc) { vxT = esc[0]; vzT = esc[1]; } // handcuffed and being escorted: walk behind the officer
     const acc = H.grounded ? 14 : 3; this.vx = damp(this.vx, vxT, acc, dt); this.vz = damp(this.vz, vzT, acc, dt);
     const sp = Math.hypot(this.vx, this.vz);
     // facing
@@ -8898,6 +8884,12 @@ const Net = {
       case 'cduty': Career.onDuty(m); break;
       case 'cuff': Career.onCuff(m); break;
       case 'cuffst': Career.onCuffSt(m); break;
+      case 'cuffesc': Career.onCuffEsc(m); break;
+      case 'jail': Career.onJail(m); break;
+      case 'god': this.godOn = !!m.on; AdminUI.sync(); Game.notify(m.on ? '🛡 โหมดอมตะ: เปิด' : '🛡 โหมดอมตะ: ปิด', 'info'); break;
+      case 'akill': Career.onAKill(m); break;
+      case 'arev': Career.onARev(m); break;
+      case 'take': RP.receiveTake(m); break;
       case 'fined': Career.onFined(m); break;
       case 'cheal': Career.onHeal(m); break;
       case 'crev': Career.onRev(m); break;
@@ -9286,7 +9278,7 @@ const RP = {
   spawnNew() { const P = Game.player, b = this.newbie; if (!P || !b || this.starter || this.cars.length) return; P.place(b.spawn[0], b.spawn[1], b.spawn[2]); Cam.yaw = P.h; },
   update(dt) {
     const P = Game.player; if (!P || Game.state !== 'play') return;
-    this.lock = !!(this.act || RPUI.open || this.fish || Career.cuffT > 0);
+    this.lock = !!(this.act || RPUI.open || this.fish || Career.cuffT > 0 || Career.jailT > 0);
     this.updateNeeds(dt); this.trackCars(dt); this.updateAct(dt); this.hud();
     this.updateZones(P); this.updateNodes(P, dt); this.updateFishing(P, dt);
     if (RPUI.open && RPUI.cfg && RPUI.cfg.cls === 'phone') { const ck = $('phClock'); if (ck) { const t = this.clockStr(); if (ck.textContent !== t) ck.textContent = t; } }
@@ -10087,7 +10079,7 @@ const RPWorld = {
 const MIL_KEYS = ['willys', 'tiger', 'apc', 'ratel', 'hemtt']; // military vehicles (ground) the admin can spawn
 const AdminUI = {
   tab: 'players', gx: null, giftTo: '', gbox: 'bronze', gbusy: false, list: null, filter: '', isOpen: false, busy: false, armed: null, editing: false, timer: 0, R: null,
-  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'gift', label: '🎁 ของขวัญ & กาชา' }, { id: 'spawn', label: '🚗 เสกรถ' }, { id: 'tp', label: '🌀 วาร์ป' }, { id: 'speed', label: '🏎 ความเร็วรถ' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }, { id: 'career', label: '🎖 อาชีพ' }],
+  TABS: [{ id: 'players', label: '👥 ผู้เล่น' }, { id: 'gift', label: '🎁 ของขวัญ & กาชา' }, { id: 'spawn', label: '🚗 เสกรถ' }, { id: 'tp', label: '🌀 วาร์ป' }, { id: 'speed', label: '🏎 ความเร็วรถ' }, { id: 'world', label: '🌦 โลก & ประกาศ' }, { id: 'acc', label: '🔎 บัญชี' }, { id: 'guns', label: '🔫 ปืน' }, { id: 'career', label: '🎖 อาชีพ' }, { id: 'mod', label: '☠ จัดการผู้เล่น' }],
   init() {
     this.badge = hx('div', 'admBadge hidden', '🛡 ADMIN · แตะ Alt'); document.body.appendChild(this.badge);
     // Alt: a quick tap opens/closes the panel. Holding Alt (slow walk) or using it as a modifier (Alt+Shift, Alt+Tab, Alt+click) does nothing here.
@@ -10107,7 +10099,7 @@ const AdminUI = {
     const ac = Net.addChat; Net.addChat = function (m) { const r = ac.apply(this, arguments); if (m && m.sys && AdminUI.isOpen) AdminUI.say(m.m); return r; }; // server replies to commands land in the panel too
     setInterval(() => { this.badge.classList.toggle('hidden', !(Net.online && Net.admin)); if (!Net.admin && this.isOpen) RPUI.hide(); }, 800);
   },
-  sync() { this.badge.classList.toggle('hidden', !(Net.online && Net.admin)); if (!Net.admin && this.isOpen) RPUI.hide(); },
+  sync() { Game.god = !!Net.admin && Net.godOn !== false; /* admins are immortal (switch with /god on|off) */ this.badge.classList.toggle('hidden', !(Net.online && Net.admin)); if (!Net.admin && this.isOpen) RPUI.hide(); },
   show() {
     if (RPUI.open) return; this.isOpen = true; this.list = null; this.armed = null; this.editing = false;
     RPUI.show({ cls: 'adm', key: 'NoKey', title: '', onClose: () => { this.isOpen = false; clearInterval(this.timer); }, render: B => this.render(B) });
@@ -10138,11 +10130,11 @@ const AdminUI = {
   },
   onList(m) {
     this.list = m; if (m.g) this.gx = m.g; if (!this.isOpen || !this.R) return; this.drawStat();
-    if (this.tab === 'gift') this.drawGift(); else if (this.tab === 'players' && !this.editing) this.drawPlayers(); else if (this.tab === 'guns') this.drawGunInfo(); else if (this.tab === 'acc') this.drawNames(); else if (this.tab === 'tp') this.drawTpPlayers(); else if (this.tab === 'career') this.drawCareer();
+    if (this.tab === 'gift') this.drawGift(); else if (this.tab === 'players' && !this.editing) this.drawPlayers(); else if (this.tab === 'guns') this.drawGunInfo(); else if (this.tab === 'acc') this.drawNames(); else if (this.tab === 'tp') this.drawTpPlayers(); else if (this.tab === 'career') this.drawCareer(); else if (this.tab === 'mod') this.drawModNames();
   },
   drawTab() {
     const Bd = this.R.querySelector('.admBody'); Bd.innerHTML = ''; Bd.scrollTop = 0; this.body = Bd;
-    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'gift') this.tabGift(Bd); else if (this.tab === 'spawn') this.tabSpawn(Bd); else if (this.tab === 'tp') this.tabTp(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'speed') this.tabSpeed(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else if (this.tab === 'career') this.tabCareer(Bd); else this.tabGuns(Bd);
+    if (this.tab === 'players') this.tabPlayers(Bd); else if (this.tab === 'gift') this.tabGift(Bd); else if (this.tab === 'spawn') this.tabSpawn(Bd); else if (this.tab === 'tp') this.tabTp(Bd); else if (this.tab === 'world') this.tabWorld(Bd); else if (this.tab === 'speed') this.tabSpeed(Bd); else if (this.tab === 'acc') this.tabAcc(Bd); else if (this.tab === 'career') this.tabCareer(Bd); else if (this.tab === 'mod') this.tabMod(Bd); else this.tabGuns(Bd);
   },
   // ---------------------------------------------------------------- vehicle speed (multiplies top speed + acceleration; server keeps it and tells everybody)
   tabSpeed(Bd) {
@@ -10229,6 +10221,31 @@ const AdminUI = {
     c.querySelector('.pw').onclick = () => { const n = need(), p = c.querySelector('#admPw').value.trim(); if (!n) return; if (p.length < 6) { this.say('รหัสผ่านต้องยาวอย่างน้อย 6 ตัว'); return; } if (this.cmd('/passwd ' + n + ' ' + p)) c.querySelector('#admPw').value = ''; };
     this.drawNames();
   },
+  // ---------------------------------------------------------------- kill / revive / jail / take away money, cars and items
+  tabMod(Bd) {
+    const cars = Object.keys(RPD.cars).map(k => '<option value="' + k + '">' + escH((CarTypes[k] ? CarTypes[k].name : k) + ' (' + k + ')') + '</option>').join(''), items = Object.keys(RPD.items).map(k => '<option value="' + k + '">' + escH(RPD.items[k].n) + '</option>').join('');
+    const c = hx('div', 'admCard', '<h4>☠ จัดการผู้เล่น</h4><div class="admRow"><input class="admIn wide" id="admMdName" maxlength="16" list="admMdNames" placeholder="ชื่อบัญชี" spellcheck="false" autocomplete="off"><datalist id="admMdNames"></datalist></div>'
+      + '<div class="admRow q"><button class="kl">☠ สั่งตาย</button><button class="rv">💖 ชุบ / ฟื้นเลือด</button><button class="rvall">💖 ชุบทุกคนที่ตาย</button><button class="jl">🔒 ขังคุก 100 วิ</button><button class="uj">🔓 ปล่อยตัว</button></div>'
+      + '<p class="admNote">แอดมินอมตะอยู่แล้ว (ไม่ตาย รถไม่พัง) · พิมพ์ <b>/god off</b> เพื่อปิด · <b>/god on</b> เพื่อเปิด</p>'
+      + '<h4 style="margin-top:8px">🗑 ริบของจากผู้เล่น (ออนไลน์หรือออฟไลน์ก็ได้)</h4>'
+      + '<div class="admRow q"><input class="admIn" id="admMdMoney" type="number" min="1" placeholder="จำนวนเงิน" style="width:130px"><button class="tm">ริบเงินสด</button><button class="tb">ริบเงินธนาคาร</button><button class="tma">ริบเงินสดทั้งหมด</button><button class="tba">ริบธนาคารทั้งหมด</button></div>'
+      + '<div class="admRow q"><select class="admIn" id="admMdCar"><option value="all">รถทุกคัน</option>' + cars + '</select><button class="tc">ริบรถ</button></div>'
+      + '<div class="admRow q"><select class="admIn" id="admMdItem">' + items + '</select><input class="admIn" id="admMdN" type="number" min="1" value="1" style="width:80px"><button class="ti">ริบไอเท็ม</button><button class="tia">ริบทั้งหมดของไอเท็มนี้</button></div>'
+      + '<p class="admNote">ปุ่มริบ/ขังกดแล้วต้องกดซ้ำเพื่อยืนยัน · ผู้เล่นที่ออนไลน์: เกมของเขาหักให้เอง (ต้องรีเฟรชหน้าเป็นเวอร์ชันล่าสุด) · ออฟไลน์: แก้ในบัญชีทันที</p>');
+    Bd.appendChild(c); c.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => e.stopPropagation()));
+    const nm = () => c.querySelector('#admMdName').value.trim(), need = () => { const n = nm(); if (!n) this.say('ใส่ชื่อบัญชีก่อน'); return n; }, q = x => c.querySelector(x);
+    q('.kl').onclick = () => { const n = need(); if (n) this.cmd('/kill ' + n); }; q('.rv').onclick = () => { const n = need(); if (n) this.cmd('/revive ' + n); }; q('.rvall').onclick = () => this.cmd('/revive all'); q('.uj').onclick = () => { const n = need(); if (n) this.cmd('/unjail ' + n); };
+    this.arm(q('.jl'), '', () => { const n = need(); if (n) this.cmd('/jail ' + n + ' 100'); });
+    const amt = () => Math.floor(+q('#admMdMoney').value) || 0;
+    this.arm(q('.tm'), '', () => { const n = need(); if (!n) return; if (amt() < 1) return this.say('ใส่จำนวนเงินก่อน'); this.cmd('/takemoney ' + n + ' ' + amt()); });
+    this.arm(q('.tb'), '', () => { const n = need(); if (!n) return; if (amt() < 1) return this.say('ใส่จำนวนเงินก่อน'); this.cmd('/takebank ' + n + ' ' + amt()); });
+    this.arm(q('.tma'), '', () => { const n = need(); if (n) this.cmd('/takemoney ' + n + ' all'); }); this.arm(q('.tba'), '', () => { const n = need(); if (n) this.cmd('/takebank ' + n + ' all'); });
+    this.arm(q('.tc'), '', () => { const n = need(); if (n) this.cmd('/takecar ' + n + ' ' + q('#admMdCar').value); });
+    this.arm(q('.ti'), '', () => { const n = need(); if (n) this.cmd('/takeitem ' + n + ' ' + q('#admMdItem').value + ' ' + Math.max(1, Math.floor(+q('#admMdN').value) || 1)); });
+    this.arm(q('.tia'), '', () => { const n = need(); if (n) this.cmd('/takeitem ' + n + ' ' + q('#admMdItem').value + ' all'); });
+    this.drawModNames();
+  },
+  drawModNames() { const dl = this.R && this.R.querySelector('#admMdNames'), L = this.list; if (dl && L) dl.innerHTML = L.p.map(p => '<option value="' + escH(p.name) + '">').join(''); },
   // ---------------------------------------------------------------- careers (police / doctor / mechanic): only an admin can give or remove one; it is stored on the account for good
   tabCareer(Bd) {
     const c = hx('div', 'admCard', '<h4>🎖 มอบอาชีพให้ผู้เล่น (ติดบัญชีถาวร · ออนไลน์หรือออฟไลน์ก็ได้)</h4><div class="admRow"><input class="admIn wide" id="admCrName" maxlength="16" list="admCrNames" placeholder="ชื่อบัญชี" spellcheck="false" autocomplete="off"><datalist id="admCrNames"></datalist></div>'
@@ -10420,6 +10437,21 @@ RP.receiveGrant = function (m) {
   if (RPUI.open && RPUI.cfg && (RPUI.cfg.cls === 'inv' || RPUI.cfg.cls === 'phone')) { try { RPUI.render(); } catch (e) { } }
   if (m.gacha && typeof m.gacha === 'object') GachaUI.show({ ic, title, sub, note, tier: Math.max(0, Math.min(3, m.gacha.tier | 0)), box: m.gacha.box, kind: m.gacha.kind });
   else { Game.notify('🎁 ' + (m.from ? m.from + ' ให้ ' : 'ได้รับ ') + ic + ' ' + title, 'cash'); if (note) Game.notify(note, 'info'); }
+};
+// things an admin takes away (/takemoney /takecar /takeitem or the admin panel): the wallet and the bag live in this client, so it removes them and saves
+RP.receiveTake = function (m) {
+  const P = Game.player; if (!m || typeof m !== 'object' || !P) return; let txt = '';
+  if (m.k === 'money' || m.k === 'bank') {
+    const key = m.k === 'bank' ? 'bank' : 'money', have = Math.floor(Game[key] || 0), n = Math.min(have, Math.max(0, Math.floor(+m.n) || 0)); if (n <= 0) return; Game[key] = have - n; txt = fmtM(n) + (key === 'bank' ? ' ในธนาคาร' : ' (เงินสด)');
+  } else if (m.k === 'item') {
+    const it = this.I[m.id]; if (!it) return; const n = Math.min(this.count(m.id), Math.max(0, Math.floor(+m.n) || 0)); if (n <= 0) return; this.take(m.id, n); txt = it.n + ' x' + n;
+  } else if (m.k === 'car') {
+    const key = String(m.car || ''), recs = key === 'all' ? this.cars.slice() : [this.cars.find(r => r.t === key)].filter(Boolean); if (!recs.length) return;
+    for (const rec of recs) { const car = this.out[rec.id]; if (car && Cars.includes(car)) { if (P.car === car) P.leaveCar(true); try { car.dispose(); } catch (e) { } } delete this.out[rec.id]; const i = this.cars.indexOf(rec); if (i >= 0) this.cars.splice(i, 1); }
+    txt = recs.length === 1 ? 'รถ ' + (CarTypes[recs[0].t] ? CarTypes[recs[0].t].name : recs[0].t) : 'รถ ' + recs.length + ' คัน';
+  } else return;
+  Game.notify('🗑 แอดมิน' + (m.by ? ' ' + m.by : '') + ' ริบ ' + txt + ' จากคุณ', 'wanted'); Sound.fail(); this.persist(); setTimeout(() => { try { Net.saveProfile(); } catch (e) { } }, 2300);
+  if (RPUI.open && RPUI.cfg && (RPUI.cfg.cls === 'inv' || RPUI.cfg.cls === 'phone')) { try { RPUI.render(); } catch (e) { } }
 };
 const GachaUI = {
   el: null, t1: 0, t2: 0,
@@ -11433,9 +11465,9 @@ function workBuild(C) {
     for (const lx of [-9, -4]) { B.box(lx - 1.2, 2.6, lx + 1.2, 3.6, 0, 0.78, lc('#6b5a45'), { col: 1 }); B.box(lx - 0.35, 2.8, lx + 0.35, 3.0, 0.78, 1.2, lc('#1b1e24')); B.box(lx - 0.3, 2.78, lx + 0.3, 2.8, 0.84, 1.16, [0.3, 0.75, 1], { gb: B.sign }); B.box(lx - 0.35, 4.1, lx + 0.35, 4.7, 0, 0.5, lc('#2a2f38')); }
     // notice board with wanted posters on the back wall
     B.box(-6, Z1 - t - 0.06, 3, Z1 - t, 1.2, 3.4, lc('#7a5a3a')); for (let k = 0; k < 5; k++) B.box(-5.6 + k * 1.75, Z1 - t - 0.1, -4.6 + k * 1.75, Z1 - t - 0.06, 1.7 + (k % 2) * 0.3, 2.9 + (k % 2) * 0.3, k % 2 ? [0.95, 0.92, 0.8] : [0.9, 0.85, 0.6], { gb: B.sign });
-    // two holding cells on the right: bars along the front with an open door gap each, bench inside
+    // two holding cells on the right: barred front (locked — prisoners are teleported in / out by the server's jail command), bench inside
     const cellZ = 4.4; B.box(5.6, cellZ - 0.03, 12.6, cellZ + 0.03, 3.1, 3.2, bars); B.box(5.6, cellZ - 0.03, 12.6, cellZ + 0.03, 0, 0.08, bars);
-    for (let lx = 5.8; lx <= 12.5; lx += 0.4) { if ((lx > 7.1 && lx < 8.1) || (lx > 10.7 && lx < 11.7)) continue; B.box(lx - 0.03, cellZ - 0.03, lx + 0.03, cellZ + 0.03, 0, 3.2, bars, { col: 1 }); }
+    for (let lx = 5.8; lx <= 12.5; lx += 0.4) { B.box(lx - 0.03, cellZ - 0.03, lx + 0.03, cellZ + 0.03, 0, 3.2, bars, { col: 1 }); }
     B.box(9.1, cellZ, 9.3, Z1 - t, 0, 3.2, wall, { col: 1 }); B.box(5.5, cellZ, 5.7, Z1 - t, 0, 3.2, wall, { col: 1 });
     for (const lx of [7.4, 11.0]) { B.box(lx - 1.2, Z1 - t - 0.9, lx + 1.2, Z1 - t - 0.1, 0.4, 0.5, lc('#5b5f66'), { col: 1, colH: 0.9 }); B.box(lx - 1.2, Z1 - t - 0.9, lx - 1.1, Z1 - t - 0.1, 0, 0.4, lc('#5b5f66')); B.box(lx + 1.1, Z1 - t - 0.9, lx + 1.2, Z1 - t - 0.1, 0, 0.4, lc('#5b5f66')); }
     // lockers on the left back wall
@@ -11481,19 +11513,19 @@ function workBuild(C) {
 //  salary. This file is the player's side: duty toggle (U), uniform, skills (Q / Z), handcuffs, the revive window after death and the HUD.
 // ================================================================
 const CAREER = {
-  police: { n: 'ตำรวจ', ic: '🚓', col: '#5b9bff', s: 'cop', e: {}, keys: 'Q กุญแจมือ/ปลด · Z ใบสั่ง $500', pay: 500 },
+  police: { n: 'ตำรวจ', ic: '🚓', col: '#5b9bff', s: 'cop', e: {}, keys: 'Q กุญแจมือ/ปลด (ที่โรงพัก = ส่งเข้าคุก) · X คุมตัวเดินตาม · Z ใบสั่ง $500', pay: 500 },
   doctor: { n: 'หมอ', ic: '🩺', col: '#3ee0b0', s: 'doc', e: { mouth: 'mask_white' }, keys: 'Q รักษา / ชุบชีวิตคนใกล้ตัว', pay: 550 },
   mechanic: { n: 'ช่างซ่อม', ic: '🔧', col: '#ff9a1f', s: 'mech', e: { head: 'hardhat_yellow' }, keys: 'Q ซ่อมรถคนใกล้ตัว', pay: 400 },
 };
 const d_ic = cr => CAREER[cr] ? CAREER[cr].ic : '';
 const CAREER_REV_WINDOW = 24; // seconds a fallen player waits for a doctor before being taken to hospital
 const Career = {
-  cr: '', on: false, cuffT: 0, cuffBy: '', cd: 0, hud: null, dutyCd: 0, _k: '',
+  cr: '', on: false, cuffT: 0, cuffBy: '', cuffById: 0, esc: false, jailT: 0, jailPend: false, cd: 0, hud: null, dutyCd: 0, _k: '',
   def() { return CAREER[this.cr] || null; },
   uni(cr) { const d = CAREER[cr]; return d ? { s: d.s, e: Object.assign({}, d.e) } : null; },
   uniform() { return this.on && CAREER[this.cr] ? this.uni(this.cr) : null; },
   // the server forgot nothing but a new connection always starts off duty and uncuffed
-  sync(cr) { this.cr = CAREER[cr] ? cr : ''; this.on = false; this.cuffT = 0; this.cuffBy = ''; this.cd = 0; try { RP.cancelAct(); } catch (e) { } this.refresh(); },
+  sync(cr) { this.cr = CAREER[cr] ? cr : ''; this.on = false; this.cuffT = 0; this.cuffBy = ''; this.cuffById = 0; this.esc = false; this.jailT = 0; this.jailPend = false; this.cd = 0; try { RP.cancelAct(); } catch (e) { } this.refresh(); },
   refresh() { try { Fashion.apply(); } catch (e) { } this._k = ''; this.drawHud(); },
   // ------------------------------------------------ messages from the server
   onCareer(m) {
@@ -11508,9 +11540,31 @@ const Career = {
     if (m.id === Net.id) { const was = this.on; this.on = !!m.du && !!CAREER[this.cr]; this.refresh(); if (this.on && !was) { Game.notify(CAREER[this.cr].ic + ' เข้าเวร · เงินเดือนทุก 5 นาทีที่ออนไลน์และเคลื่อนไหว', 'cash'); Sound.pickup(); } else if (!this.on && was) Game.notify('ออกเวรแล้ว', 'info'); }
   },
   onCuff(m) {
-    if (m.on) { this.cuffT = m.s || 45; this.cuffBy = m.by || ''; try { RP.cancelAct(); } catch (e) { } Game.notify('⛓ ' + (m.by || 'ตำรวจ') + ' ใส่กุญแจมือคุณ', 'wanted'); Sound.fail(); }
-    else { if (this.cuffT > 0) Game.notify('🔓 ปลดกุญแจมือแล้ว' + (m.why ? ' · ' + m.why : ''), 'info'); this.cuffT = 0; this.cuffBy = ''; }
+    if (m.on) { this.cuffT = m.s || 45; this.cuffBy = m.by || ''; this.cuffById = m.bid | 0; this.esc = false; try { RP.cancelAct(); } catch (e) { } Game.notify('⛓ ' + (m.by || 'ตำรวจ') + ' ใส่กุญแจมือคุณ', 'wanted'); Sound.fail(); }
+    else { if (this.cuffT > 0) Game.notify('🔓 ปลดกุญแจมือแล้ว' + (m.why ? ' · ' + m.why : ''), 'info'); this.cuffT = 0; this.cuffBy = ''; this.esc = false; }
     this.drawHud();
+  },
+  onCuffEsc(m) { this.esc = !!m.on; if (this.cuffT > 0) Game.notify(m.on ? '🚶 ' + (this.cuffBy || 'ตำรวจ') + ' คุมตัวคุณ — คุณต้องเดินตามตำรวจ' : '✋ ตำรวจให้คุณหยุดอยู่กับที่', 'info'); this.drawHud(); },
+  // ------------------------------------------------ jail: the cells inside the police station. The server decides how long; this only places and holds the player
+  onJail(m) {
+    const P = Game.player;
+    if (m.on) { this.jailT = Math.max(1, +m.s || 100); this.jailPend = true; this.cuffT = 0; this.esc = false; try { RP.cancelAct(); } catch (e) { } if (!m.resume) { Game.notify('🔒 ถูกจับเข้าห้องขัง ' + Math.round(this.jailT) + ' วินาที' + (m.by ? ' · โดย ' + m.by : ''), 'wanted'); Sound.fail(); } else Game.notify('🔒 คุณยังถูกขังอยู่อีก ' + Math.round(this.jailT) + ' วินาที', 'wanted'); }
+    else { const was = this.jailT > 0 || this.jailPend; this.jailT = 0; this.jailPend = false; if (P && was && P.alive && Game.state === 'play') { const s = STATION(); P.place(s[0], s[1], P.h); Game.notify('🔓 พ้นโทษแล้ว — ออกมาหน้าสถานีตำรวจ' + (m.why ? ' · ' + m.why : ''), 'info'); Sound.pass(); } }
+    this.drawHud();
+  },
+  holdInCell(dt) { // keeps a jailed player inside the cell (also after a respawn); one cell per player id
+    const P = Game.player; if (this.jailT <= 0 || Game.state !== 'play' || !P.alive || Game.over) return; if (P.car) { try { P.leaveCar(true); } catch (e) { } } if (P.ride) { try { P.leaveRide(false, true); } catch (e) { } }
+    const c = JAIL_CELL((Net.id | 0) & 1); if (this.jailPend || Math.hypot(P.x - c[0], P.z - c[1]) > 3.4) { this.jailPend = false; P.place(c[0], c[1], P.h); P.vx = P.vz = 0; }
+  },
+  escortVel() { // velocity [vx, vz] while an officer is walking this handcuffed player, or null
+    if (this.cuffT <= 0 || !this.esc) return null; const P = Game.player; if (P.car || P.ride) return null; const rp = Net.players.get(this.cuffById); if (!rp || !rp.buf.length) return null;
+    const dx = rp.x - P.x, dz = rp.z - P.z, d = Math.hypot(dx, dz); if (d < 2.0 || d > 70) return [0, 0]; const sp = d > 9 ? 6.6 : d > 4 ? 4.6 : 3.2; return [dx / d * sp, dz / d * sp];
+  },
+  onAKill(m) { const P = Game.player; if (!P || !P.alive || Game.over) return; P.hp = 0; P.die(null); Game.notify('☠ แอดมิน ' + (m.by || '') + ' สั่งให้คุณตาย', 'wanted'); },
+  onARev(m) {
+    const P = Game.player, o = Game.over; if (!P) return;
+    if (!P.alive && o && o.type === 'wasted') { const x = P.x, z = P.z; Game.over = null; P.respawn([x, z]); P.hp = 100; Game.fadeIn = 0.6; Game.notify('💖 แอดมิน ' + (m.by || '') + ' ชุบชีวิตคุณแล้ว', 'cash'); Sound.pass(); }
+    else if (P.alive) { P.hp = 100; P.armor = Math.max(P.armor, 0); Game.notify('💖 แอดมิน ' + (m.by || '') + ' ฟื้นพลังชีวิตให้คุณ', 'cash'); Sound.pickup(); }
   },
   onCuffSt(m) { const rp = Net.players.get(m.id); if (rp) rp.setCuffed(!!m.on); },
   onFined(m) { const n = Math.min(Math.max(0, Math.floor(+m.n) || 0), Math.floor(Game.money)); if (n <= 0) { Game.notify('🧾 ใบสั่งจาก ' + (m.by || 'ตำรวจ') + ' (คุณไม่มีเงินสด)', 'info'); return; } Game.money -= n; Net.addChat({ sys: 1, m: '🧾 ' + (m.by || 'ตำรวจ') + ' ออกใบสั่งให้คุณ ' + fmtM(n) }); Game.notify('🧾 ใบสั่ง -' + fmtM(n), 'wanted'); Sound.fail(); try { RP.persist(); } catch (e) { } },
@@ -11532,6 +11586,7 @@ const Career = {
     const P = Game.player; if (!P || !Net.online) { if (this.hud && this._k !== 'off') { this.hud.style.display = 'none'; this._k = 'off'; } return; }
     const nw = performance.now(), rdt = Math.min(1, Math.max(0, (nw - (this._t || nw)) / 1000)); this._t = nw; // real seconds: cooldowns and the cuff timer must not stretch when the frame rate is low
     this.cd = Math.max(0, this.cd - rdt); this.dutyCd = Math.max(0, this.dutyCd - rdt);
+    if (this.jailT > 0) { this.jailT -= rdt; if (this.jailT < 0.01) this.jailT = 0.01; /* the server lets us out */ Input.lmb = Input.lmbP = Input.rmb = Input.rmbP = false; if (Input.padNow) Input.padNow.rt = 0; Input.pressed.KeyF = Input.pressed.KeyE = Input.pressed.PadY = false; this.holdInCell(dt); }
     if (this.cuffT > 0) { // handcuffed: no weapons, no getting into cars (walking is blocked through RP.lock)
       this.cuffT -= rdt; Input.lmb = Input.lmbP = Input.rmb = Input.rmbP = false; if (Input.padNow) Input.padNow.rt = 0;
       if (!P.car) { Input.pressed.KeyF = Input.pressed.KeyE = Input.pressed.PadY = false; }
@@ -11541,7 +11596,8 @@ const Career = {
     if (this.cr && !busy) {
       if (Input.hit('KeyU')) this.toggleDuty();
       if (!this.on && this.atWork() && !Game.prompt && !P.car && !RP.zone) Game.prompt = CAREER[this.cr].ic + ' กด U เพื่อเข้าเวร (' + this.work().n + ')';
-      if (this.on && this.cuffT <= 0) { if (Input.hit('KeyQ')) this.skill(); if (Input.hit('KeyZ') && this.cr === 'police') this.fine(500); }
+      if (this.on && this.cuffT <= 0 && this.jailT <= 0) { if (Input.hit('KeyQ')) this.skill(); if (Input.hit('KeyZ') && this.cr === 'police') this.fine(500); if (Input.hit('KeyX') && this.cr === 'police') this.escort(); }
+      if (this.on && this.cr === 'police' && this.atWork() && !Game.prompt && !P.car) { const rp = this.nearRemote(4.5, false); if (rp && rp.cuffed) Game.prompt = '🚓 กด Q ส่ง ' + rp.netName + ' เข้าห้องขัง'; }
     }
     this.drawHud();
   },
@@ -11573,7 +11629,11 @@ const Career = {
   },
   cuff() {
     const rp = this.nearRemote(4.5, false); if (!rp) { Game.notify('🚓 ไม่มีผู้เล่นอยู่ใกล้พอ (4.5 ม.)', 'info'); return; }
-    this.cd = 1; Net.send({ t: 'cact', k: 'cuff', to: rp.netId }); Sound.click();
+    this.cd = 1; Net.send({ t: 'cact', k: rp.cuffed && this.atWork() ? 'jail' : 'cuff', to: rp.netId }); Sound.click(); // a suspect I cuffed + at the station = into the cells; elsewhere Q cuffs / uncuffs
+  },
+  escort() {
+    if (this.cd > 0) return; const P = Game.player; let best = null, bd = 14; for (const rp of Net.players.values()) if (rp.cuffed && rp.alive) { const d = Math.hypot(rp.x - P.x, rp.z - P.z); if (d < bd) { bd = d; best = rp; } }
+    if (!best) { Game.notify('🚓 ไม่มีผู้ต้องหาที่ใส่กุญแจมืออยู่ใกล้ (14 ม.)', 'info'); return; } this.cd = 0.6; Net.send({ t: 'cact', k: 'escort', to: best.netId }); Sound.click();
   },
   fine(n) {
     if (this.cd > 0) return; const rp = this.nearRemote(8, false); if (!rp) { Game.notify('🚓 ไม่มีผู้เล่นอยู่ใกล้พอที่จะออกใบสั่ง', 'info'); return; }
@@ -11599,11 +11659,11 @@ const Career = {
     h.querySelector('.cbadge').onclick = () => this.toggleDuty();
   },
   drawHud() {
-    if (!this.hud) this.makeHud(); const d = this.def(), k = (d ? this.cr + (this.on ? '1' : '0') : '') + '|' + Math.ceil(this.cuffT);
+    if (!this.hud) this.makeHud(); const d = this.def(), k = (d ? this.cr + (this.on ? '1' : '0') : '') + '|' + Math.ceil(this.cuffT) + '|' + Math.ceil(this.jailT) + (this.esc ? 'e' : '');
     if (k === this._k) return; this._k = k; const h = this.hud, b = h.querySelector('.cbadge'), cb = h.querySelector('.cuffbar');
-    h.style.display = (d || this.cuffT > 0) ? 'flex' : 'none'; b.style.display = d ? 'inline-flex' : 'none';
+    h.style.display = (d || this.cuffT > 0 || this.jailT > 0) ? 'flex' : 'none'; b.style.display = d ? 'inline-flex' : 'none';
     if (d) { b.className = 'cbadge' + (this.on ? ' on' : ''); b.style.setProperty('--cc', d.col); b.innerHTML = '<span>' + d.ic + ' ' + d.n + '</span><b>' + (this.on ? 'เข้าเวร · U = ออกเวร' : 'ออกเวร · U ที่' + ((RPD.work && RPD.work[this.cr] || {}).n || 'ที่ทำงาน')) + '</b>' + (this.on ? '<i>' + d.keys + '</i>' : ''); }
-    cb.style.display = this.cuffT > 0 ? 'block' : 'none'; if (this.cuffT > 0) cb.textContent = '⛓ ถูกใส่กุญแจมือโดย ' + (this.cuffBy || 'ตำรวจ') + ' — อีก ' + Math.ceil(this.cuffT) + ' วิ';
+    cb.style.display = (this.cuffT > 0 || this.jailT > 0) ? 'block' : 'none'; if (this.jailT > 0) cb.textContent = '🔒 อยู่ในห้องขัง — อีก ' + Math.ceil(this.jailT) + ' วิ'; else if (this.cuffT > 0) cb.textContent = '⛓ ถูกใส่กุญแจมือโดย ' + (this.cuffBy || 'ตำรวจ') + (this.esc ? ' — เดินตามตำรวจไป' : '') + ' — อีก ' + Math.ceil(this.cuffT) + ' วิ';
   },
 };
 // ---- 07l_tune.js
@@ -11680,8 +11740,8 @@ const TuneUI = {
       }
       if (c.T.bike) B.appendChild(hx('div', 'rpNote', 'มอเตอร์ไซค์ติดตั้งไฟนีออนได้ — ไฟหน้า/ฟิล์มกระจกเป็นของรถยนต์'));
     } else {
-      const dmg = 100 - c.health, price = Math.round(60 + dmg * 2.2 + (Game.wanted > 0 ? 100 : 0));
-      this.row(B, '🛠 ซ่อมตัวถัง + ล้างระดับการตามล่า', 'สภาพรถ ' + Math.round(c.health) + '%' + (Game.wanted > 0 ? ' · ตอนนี้ถูกตามล่า — ซ่อมแล้วล้างให้' : ''), price, 'ซ่อม', () => { if (Game.money < price) { Game.notify('เงินไม่พอ — ค่าซ่อม ' + fmtM(price), 'info'); return; } Game.money -= price; Shops.svc = { car: c, t: 3.2, k: -1, price }; Game.notify('กำลังซ่อมรถ  -' + fmtM(price), 'info'); RPUI.hide(); });
+      const dmg = 100 - c.health, price = Math.round(60 + dmg * 2.2);
+      this.row(B, '🛠 ซ่อมตัวถัง', 'สภาพรถ ' + Math.round(c.health) + '%' + (Game.wanted > 0 ? ' · ตอนนี้ถูกตามล่า — ซ่อมแล้วล้างให้' : ''), price, 'ซ่อม', () => { if (Game.money < price) { Game.notify('เงินไม่พอ — ค่าซ่อม ' + fmtM(price), 'info'); return; } Game.money -= price; Shops.svc = { car: c, t: 3.2, k: -1, price }; Game.notify('กำลังซ่อมรถ  -' + fmtM(price), 'info'); RPUI.hide(); });
       if (!rec) B.appendChild(hx('div', 'rpNote', 'รถคันนี้ไม่ใช่ของคุณ — ติดตั้งชิ้นส่วน/พ่นสีได้เฉพาะรถในโรงรถของคุณ (ซื้อได้ที่ร้านขายรถ)'));
     }
   },
@@ -11825,7 +11885,6 @@ const HUD = {
   update(dt) {
     const P = Game.player, c = P.car; this.moneyDisp = damp(this.moneyDisp, Game.money, 8, dt); if (Math.abs(this.moneyDisp - Game.money) < 1) this.moneyDisp = Game.money; this.set('money', 'm', '$' + Math.round(this.moneyDisp).toLocaleString());
     const hh = Math.floor(Atmos.time), mm = Math.floor((Atmos.time % 1) * 60); this.set('clock', 'c', (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + (Atmos.rain > 0.3 ? '  🌧' : ''));
-    const st = $('stars'); const key = Game.wanted + ':' + (Wanted.seen ? 1 : 0); if (this.last.st !== key) { this.last.st = key; [...st.children].forEach((e, i) => e.classList.toggle('on', i < Game.wanted)); st.classList.toggle('flash', Game.wanted > 0 && !Wanted.seen); }
     const wd = WeaponDefs[P.cur], w = P.weapons[P.cur]; this.set('wname', 'wn', c ? '' : wd.name); this.set('wammo', 'wa', c || !wd.mag ? '' : w.mag + ' / ' + w.reserve);
     $('hpbar').style.width = clamp(P.hp, 0, 100) + '%'; $('arbar').style.width = clamp(P.armor, 0, 100) + '%'; $('stbar').style.width = P.stamina + '%'; $('arbar').parentNode.style.opacity = P.armor > 0 ? 1 : 0.25;
     const sp = $('speedo'); sp.classList.toggle('on', !!c);
@@ -11962,7 +12021,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);

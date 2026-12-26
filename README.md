@@ -40,3 +40,9 @@ Node.js server (ws) that serves the game page (`public/index.html`), accounts, c
 * "Ultimate Low-Poly Car Pack 3" by ProbablyNotG — https://sketchfab.com/3d-models/ultimate-low-poly-car-pack-3-abbedf178cfa4d388af36b953c23c030 — licensed under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: split into body + four wheels, front axis/ground aligned, materials renamed, paint made recolourable, taxi sign and police livery added.
 * "Characters_Extras_01" by Elbolillo — https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded — licensed under CC-BY 4.0. Changes: 22 of the 24 static characters rigged to the game skeleton (arms raised from A-pose to T-pose, weights computed offline), textures resized to WebP.
 * Other car/military models are credited on the game's title screen.
+
+## Police jail, admin powers (Dec 26)
+- The wanted-star system is gone (no stars, no chasing police).
+- Police on duty: Q cuffs (cuffs last 2 min), X toggles escort (the cuffed player walks behind the officer), and Q at the station with a cuffed suspect sends him to the cells for 100 s (officer gets a $300 arrest fee). Jail survives a reconnect.
+- Admins are immortal by default (`/god off|on`). `/kill name`, `/revive name|all`, `/jail name [sec]`, `/unjail name`.
+- `/takemoney name n|all`, `/takebank name n|all`, `/takecar name model|all`, `/takeitem name item [n|all]` (also in the admin panel, tab "จัดการผู้เล่น"). Offline accounts are edited in place; online players' clients deduct and save.
