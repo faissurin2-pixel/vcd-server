@@ -6258,7 +6258,7 @@ function ensureCarMats() {
   CarMat.plate = new THREE.MeshStandardMaterial({ color: 0xf0f0e8, roughness: 0.5 });
   CarMat.lightbarR = new THREE.MeshBasicMaterial({ color: 0xff2020 }); CarMat.lightbarB = new THREE.MeshBasicMaterial({ color: 0x2a5cff });
   CarMat.sign = new THREE.MeshStandardMaterial({ color: 0xfff2a0, emissive: 0xffd040, emissiveIntensity: 0.6 });
-  const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-PI / 2); CarGeo.pool = g;
+  const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-PI / 2); CarGeo.pool = g; { const g2 = new THREE.PlaneGeometry(1.16, 1), g3 = g2.clone(); g2.rotateX(-PI / 2); g3.rotateX(-PI / 2); g2.translate(-0.5, 0, 0); g3.translate(0.5, 0, 0); const P = g2.attributes.position, Q = g3.attributes.position, U = g2.attributes.uv, V = g3.attributes.uv, m = new THREE.BufferGeometry(), pos = new Float32Array(P.count * 6), uv = new Float32Array(P.count * 4); pos.set(P.array, 0); pos.set(Q.array, P.array.length); uv.set(U.array, 0); uv.set(V.array, U.array.length); m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const ix = Array.from(g2.index.array), ix2 = ix.concat(ix.map(i => i + P.count)); m.setIndex(ix2); m.computeVertexNormals(); CarGeo.pool2 = m; } // twin headlight pools: two soft ovals (one per lamp) instead of one big blob
   CarMat.pool = new THREE.MeshBasicMaterial({ map: Tex.pool, color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
 }
 function carGeometry(type) {
@@ -6383,7 +6383,7 @@ class Car {
       this.wheels.push({ piv, spin: sp, front, side, wz, wx: side * wxx, comp: 0 });
     }
     // headlight pool
-    this.pool = new THREE.Mesh(CarGeo.pool, CarMat.pool); this.pool.scale.set(7.5, 1, 15); this.pool.position.set(0, 0.06, T.L / 2 + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool);
+    this.pool = new THREE.Mesh(CarGeo.pool2, CarMat.pool); this.pool.scale.set(Math.max(2.2, T.W * 1.4), 1, 15); this.pool.position.set(0, 0.06, T.L / 2 + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool);
     scene.add(root);
   }
   sync() {
@@ -6837,7 +6837,7 @@ Car.prototype.buildImported = function (colorHex) {
   for (let i = 0; i < nWh; i++) { const w = M.meta.wheels[i], front = i < nSt, side = i % 2 === 0 ? 1 : -1, sk = front ? Math.max(0.2, (w.z - zRear) / Math.max(0.5, zLead - zRear)) : 0; const piv = new THREE.Group(); piv.position.set(w.x, w.y, w.z); const sp = new THREE.Group(); for (const p of M.wheels[i]) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = false; m.receiveShadow = true; sp.add(m); } piv.add(sp); body.add(piv); this.wheels.push({ piv, spin: sp, front, sk, side, wz: w.z, wx: w.x, comp: 0 }); }
   if (T.taxi && T.sign) { const sg = new THREE.Mesh(Car._signGeo || (Car._signGeo = new THREE.BoxGeometry(0.56, 0.17, 0.24)), CarMat.sign); sg.position.set(0, T.sign.y, T.sign.z); body.add(sg); this.signMesh = sg; }
   if (T.police && T.siren) { const sr = T.siren, bg = n => { const m = new THREE.Mesh(new THREE.BoxGeometry(sr.w, 0.07, 0.17), n); m.position.set(0, sr.y, sr.z); body.add(m); m.visible = false; return m; }; this.lbR = bg(CarMat.lightbarR); this.lbB = bg(CarMat.lightbarB); this.lbR.position.x = -sr.w * 0.5; this.lbB.position.x = sr.w * 0.5; const bs = new THREE.Mesh(new THREE.BoxGeometry(sr.w * 2 + 0.04, 0.045, 0.2), CarMat.trim); bs.position.set(0, sr.y - 0.035, sr.z); body.add(bs); }
-  this.pool = new THREE.Mesh(CarGeo.pool, CarMat.pool); this.pool.scale.set(7.5, 1, 15); this.pool.position.set(0, 0.06, T.L / 2 + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool); scene.add(root);
+  this.pool = new THREE.Mesh(CarGeo.pool2, CarMat.pool); this.pool.scale.set(Math.max(2.2, T.W * 1.4), 1, 15); this.pool.position.set(0, 0.06, T.L / 2 + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool); scene.add(root);
 };
 
 // ---- 04b_cardata.js
