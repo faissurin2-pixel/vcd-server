@@ -5052,8 +5052,8 @@ function groundY(x, z) {
   let y = terrainH(x, z); { const dy = deckY(x, z); if (dy !== null) y = (landW(x, z) > 34) ? Math.max(dy, y) : dy; }
   for (let k = 0; k < TOWNS.length; k++) { const t = TOWNS[k]; if (x > t.x0 - 6 && x < t.x1 + 6 && z > t.z0 - 6 && z < t.z1 + 6) { y = Math.max(y, t.y + 0.1); break; } } // town street quads sit 10 cm above the plateau
   if (x > MIL.x0 && x < MIL.x1 && z > MIL.z0 && z < MIL.z1) y = MIL.y + 0.06; // base pavement
-  if (x > DRAG.x0 && x < DRAG.x1 && Math.abs(z - DRAG.z) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
-  if (x > DRAG.x0 && x < DRAG.x1 && Math.abs(z - DRAG.z) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
+  if (z > DRAG.z0 && z < DRAG.z1 && Math.abs(x - DRAG.xc) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
+  if (z > DRAG.z0 && z < DRAG.z1 && Math.abs(x - DRAG.xc) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
   const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
   if (i >= 0 && i < CITY_N && j >= 0 && j < CITY_N) { if (Math.abs(x - blockC(i)) < BLOCK / 2 && Math.abs(z - blockC(j)) < BLOCK / 2) y = PAD_H; }
   for (let k = 0; k < Ramps.length; k++) {
@@ -5568,7 +5568,7 @@ const BAYS = [[820, -620, 230], [-880, 520, 190], [-300, -1020, 200], [200, 1000
 const BRIDGES = [[520, -100, 728, -100], [720, 318, 520, 380], [92, -500, 92, -714], [0, 400, 0, 620], [480, 410, 300, 595], [-585, 440, -850, 495]];
 // military base island (the black circle on the big map): own island, compound is flat plateau, gate faces the bridge (+x)
 const MIL = { x: -967, z: 504, R: 170, y: 4.8, hw: 72, hd: 52 }; MIL.x0 = MIL.x - MIL.hw; MIL.x1 = MIL.x + MIL.hw; MIL.z0 = MIL.z - MIL.hd; MIL.z1 = MIL.z + MIL.hd; MIL.name = 'MILITARY BASE';
-const DRAG = { x0: 886, x1: 1200, z: 62, hw: 9, y: 4.4, xs: 908, len: 201.17, name: 'DRAG STRIP' }; // 1/8-mile strip east of the highway, south of Desert Springs (flattened pad; see 07o_drag.js)
+const DRAG = { xc: -432, hw: 9.5, y: 0.5, z0: -312, z1: 320, zs: -270, len: 402.336, name: 'DRAG STRIP' }; // quarter-mile strip on the lowland just east of the city's east edge (the circled strip on the big map); race runs towards +z. See 07o_drag.js
 function distSeg(x, z, a, b, c, d) { const dx = c - a, dz = d - b, t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - (a + dx * t), z - (b + dz * t)); }
 function bridgeDist(x, z) { let m = 1e9; for (const b of BRIDGES) m = Math.min(m, distSeg(x, z, b[0], b[1], b[2], b[3])); return m; }
 const MOUNT = [[-760, -250, 400, 190], [260, -860, 320, 120], [-500, 900, 260, 90]], DESERT = [900, 230, 400];
@@ -5610,7 +5610,7 @@ function baseHeight(x, z, ld) {
   for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const x = -WORLD + i * TCELL, z = -WORLD + j * TCELL; H[j * TN + i] = baseHeight(x, z, LN[j * TN + i]); }
   for (const t of TOWNS) { t.y = clamp(H[Math.round((t.z + WORLD) / TCELL) * TN + Math.round((t.x + WORLD) / TCELL)], 1.5, 7.5);
     for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const x = -WORLD + i * TCELL, z = -WORLD + j * TCELL, dx = Math.max(t.x0 - x, 0, x - t.x1), dz = Math.max(t.z0 - z, 0, z - t.z1), dd = Math.hypot(dx, dz); if (dd < 260) { const lf = lerp(1, smooth(34, 110, LN[j * TN + i]), smooth(4, 26, dd)), w = (1 - smooth(8, 260, dd)) * lf; H[j * TN + i] += (t.y - H[j * TN + i]) * w; } } }
-  { const m = DRAG; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const x = -WORLD + i * TCELL, z = -WORLD + j * TCELL, dx = Math.max(m.x0 - 10 - x, 0, x - m.x1 - 10), dz = Math.max(Math.abs(z - m.z) - (m.hw + 8), 0), dd = Math.hypot(dx, dz); if (dd < 36) { const k = j * TN + i, w = (1 - smooth(6, 36, dd)) * (dd < 1 ? 1 : smooth(6, 24, TerrainG.rd[k])); H[k] += (m.y - H[k]) * w; } } }
+  { const m = DRAG, xW = m.xc - 30, xE = -404, zA = m.z0 - 10, zB = m.z1 + 10; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const x = -WORLD + i * TCELL, z = -WORLD + j * TCELL, dx = Math.max(xW - x, 0, x - xE), dz = Math.max(zA - z, 0, z - zB), dd = Math.hypot(dx, dz); if (dd < 26) { const k = j * TN + i, w = (1 - smooth(4, 26, dd)) * (dd < 1 ? 1 : smooth(6, 24, TerrainG.rd[k])); H[k] += (m.y - H[k]) * w; } } }
   { const m = MIL; for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) { const k = j * TN + i, x = -WORLD + i * TCELL, z = -WORLD + j * TCELL, dd = Math.hypot(x - m.x, z - m.z); if (dd > 210) continue; const dx = Math.max(m.x0 - x, 0, x - m.x1), dz = Math.max(m.z0 - z, 0, z - m.z1), rr = Math.hypot(dx, dz), tg = m.y + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 3.2 * smooth(30, 80, rr); H[k] += (tg - H[k]) * smooth(30, 80, LN[k]); } }
   // highways (Catmull-Rom splines from the city edge out to the countryside)
   const E = HALF + ROAD / 2;
@@ -5621,7 +5621,7 @@ function baseHeight(x, z, ld) {
   const defs = [
     [...out(E, 0, 1, 0), [480, -60], [545, -100], lead(DS, 'W'), ent(DS, 'W')],
     [...out(0, -E, 0, -1), [92, -520], lead(RS, 'S'), ent(RS, 'S')],
-    [...out(-E, 0, -1, 0), lead(HC, 'E'), ent(HC, 'E')],
+    [...out(-E, roadC(12), -1, 0), [-440, 374], [-492, 330], [-520, 262], [-512, 205], lead(HC, 'E'), ent(HC, 'E')], // leaves the city by its north-east corner so the drag strip (x=-432, z -312..320) is not cut by the highway
     [[0, E - 6], [0, 430], lead(PB, 'N'), ent(PB, 'N')],
     [...out(E, roadC(9), 1, 0), [E + 120, 250], [520, 380], [330, 560], lead(PB, 'E'), ent(PB, 'E')],
     [ent(DS, 'S'), [ent(DS, 'S')[0], ent(DS, 'S')[1] + 80], [790, 260], [700, 330], [520, 380]],
@@ -5758,7 +5758,7 @@ function buildOuterWorld() {
   for (const [pg, cl] of parts) { const pa = pg.attributes.position, na = pg.attributes.normal; for (let i = 0; i < pa.count; i++) { P.push(pa.getX(i), pa.getY(i), pa.getZ(i)); N.push(na.getX(i), na.getY(i), na.getZ(i)); C.push(...cl); } const ix = pg.index.array; for (let i = 0; i < ix.length; i++) I.push(ix[i] + o); o += pa.count; }
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); tg.setIndex(I);
   const rng = mulberry(77), pts = []; buildTowns((x, z, y, sc) => { pts.push([x, y - 0.1, z, sc]); Colliders.circle(x, z, 0.5 * sc, 8, 'tree'); }); for (let t = 0; t < 60000 && pts.length < 2600 + 60; t++) {
-    const x = (rng() * 2 - 1) * WORLD * 0.95, z = (rng() * 2 - 1) * WORLD * 0.95; if (Math.max(Math.abs(x), Math.abs(z)) < CITYM + 50) continue; if (landW(x, z) < 70) continue; if (Math.hypot(x - MIL.x, z - MIL.z) < 160) continue; if (biomeW(x, z) > 0.25) continue; if (TOWNS.some(t => x > t.x0 - 60 && x < t.x1 + 60 && z > t.z0 - 60 && z < t.z1 + 60)) continue;
+    const x = (rng() * 2 - 1) * WORLD * 0.95, z = (rng() * 2 - 1) * WORLD * 0.95; if (Math.max(Math.abs(x), Math.abs(z)) < CITYM + 50) continue; if (landW(x, z) < 70) continue; if (Math.hypot(x - MIL.x, z - MIL.z) < 160) continue; if (x > DRAG.xc - 44 && x < DRAG.xc + 34 && z > DRAG.z0 - 24 && z < DRAG.z1 + 24) continue; if (biomeW(x, z) > 0.25) continue; if (TOWNS.some(t => x > t.x0 - 60 && x < t.x1 + 60 && z > t.z0 - 60 && z < t.z1 + 60)) continue;
     const h = terrainH(x, z); if (h > 95 || terrainSlope(x, z) > 0.45) continue; if (gsample(TerrainG.rd, x, z) < 30) continue; if (fbm(x * 0.006, z * 0.006, 3) < 0.46 && rng() < 0.85) continue; { const sc = 0.7 + rng() * 0.9; pts.push([x, h - 0.1, z, sc]); Colliders.circle(x, z, 0.5 * sc, 8, 'tree'); }
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 }), im = new THREE.InstancedMesh(tg, mat, pts.length), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
@@ -11546,164 +11546,163 @@ function workBuild(C) {
   }
 }
 // ---- 07o_drag.js
-// ---------------------------------------------------------------- DRAG STRIP (1/8 mile) east of Desert Springs
-// Staging zone at the start, Christmas tree, AI opponent, reaction time / ET / trap speed. Start a race with O.
+// ---------------------------------------------------------------- DRAG STRIP — quarter mile (402 m) on the east lowland, race runs towards +z
+// Solo timed runs on a real "time slip" (reaction, 60 ft, 1/8 mile, 1000 ft, 1/4 mile). Press O in the staging area to start.
 const Drag = {
-  built: false, st: 'idle', t: 0, me: null, opp: null, lanes: null, rec: null, msg: null, hud: null, treeL: [], boardCtx: null, boardTex: null, cool: 0, wins: 0, runs: 0,
-  cx() { return DRAG.xs; },
-  inStage(c) { return c && c.x > DRAG.xs - 24 && c.x < DRAG.xs + 6 && Math.abs(c.z - DRAG.z) < DRAG.hw + 1; },
+  built: false, st: 'idle', t: 0, me: null, rec: null, hud: null, treeL: [], boardCtx: null, boardTex: null, cool: 0, runs: 0, last: null, best: null, sand: [],
+  MARKS: [['60′', 18.288], ['1/8', 201.168], ['1000′', 304.8], ['1/4', 402.336]],
+  inStage(c) { const D = DRAG; return c && c.z > D.z0 && c.z < D.zs + 6 && Math.abs(c.x - D.xc) < D.hw + 1.5; },
+  laneX(i) { return DRAG.xc + (i ? 4.2 : -4.2); },
   build() {
-    if (this.built) return; this.built = true; const D = DRAG, Z = D.z, g = new THREE.Group(), y0 = D.y + 0.03, xa = D.x0, xb = D.x1 - 1, W = D.hw * 2, XS = D.xs, XF = D.xs + D.len;
-    // asphalt deck
-    const tex = makeTex(512, 256, (c, w, h) => { c.fillStyle = '#30323a'; c.fillRect(0, 0, w, h); speckle(c, w, h, 2600, 255, 0.07); speckle(c, w, h, 1400, 0, 0.12); }); tex.repeat.set((xb - xa) / 14, W / 7);
-    const deck = new THREE.Mesh(new THREE.PlaneGeometry(xb - xa, W), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 })); deck.rotation.x = -PI / 2; deck.position.set((xa + xb) / 2, y0, Z); deck.receiveShadow = true; g.add(deck);
-    // paint: all lines on one canvas laid over the deck (1 px = 5 cm along, 1 px = 5 cm across)
-    const PW = 4096, PH = Math.round(W / (xb - xa) * PW * 16) | 0; // pixels per metre differs between axes; only used for shapes below via fractions
-    const lines = new THREE.Group(), lm = new THREE.MeshBasicMaterial({ color: 0xf4f4ea, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const strip = (x0, x1, z0, z1, mat, dy = 0.012) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -PI / 2; m.position.set((x0 + x1) / 2, y0 + dy, (z0 + z1) / 2); lines.add(m); return m; };
-    strip(xa, xb, Z - W / 2 + 0.35, Z - W / 2 + 0.55, lm); strip(xa, xb, Z + W / 2 - 0.55, Z + W / 2 - 0.35, lm);
-    for (let x = xa + 2; x < xb - 6; x += 12) strip(x, x + 6, Z - 0.1, Z + 0.1, lm);
-    const yel = new THREE.MeshBasicMaterial({ color: 0xffd23a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    strip(XS - 0.1, XS + 0.1, Z - W / 2 + 0.6, Z + W / 2 - 0.6, yel); strip(XS - 1.5, XS - 1.3, Z - W / 2 + 0.6, Z + W / 2 - 0.6, lm); // start line + pre-stage line
-    const chk = makeTex(256, 32, (c, w, h) => { for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) & 1 ? '#fff' : '#111'; c.fillRect(i * 8, j * 8, 8, 8); } }, { repeat: false, aniso: false });
-    strip(XF - 0.5, XF + 0.5, Z - W / 2 + 0.6, Z + W / 2 - 0.6, new THREE.MeshBasicMaterial({ map: chk, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    // rubber patches on the launch area
-    const rub = new THREE.MeshBasicMaterial({ color: 0x0c0c10, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    for (const lz of [-3.6, 3.6]) { strip(XS - 6, XS + 22, Z + lz - 1.3, Z + lz + 1.3, rub, 0.008); strip(XS - 3, XS + 10, Z + lz - 1.3, Z + lz + 1.3, rub, 0.009); }
-    g.add(lines);
-    // barriers (concrete) + collision, tyre wall at the far end
-    const bm = new THREE.MeshStandardMaterial({ color: 0xb4b4ae, roughness: 0.95 }), bh = 0.95;
-    for (const sz of [-1, 1]) {
-      const bz = Z + sz * (W / 2 + 0.45); const m = new THREE.Mesh(new THREE.BoxGeometry(xb - xa, bh, 0.5), bm); m.position.set((xa + xb) / 2, y0 + bh / 2, bz); m.castShadow = m.receiveShadow = true; g.add(m);
-      const st = new THREE.Mesh(new THREE.BoxGeometry(xb - xa, 0.18, 0.54), new THREE.MeshStandardMaterial({ color: sz > 0 ? 0xd02020 : 0xe8e8e8, roughness: 0.8 })); st.position.set((xa + xb) / 2, y0 + bh - 0.2, bz); g.add(st);
-      Colliders.box(xa, bz - 0.25, xb, bz + 0.25, y0 + bh, 'building');
-    }
-    { const tm = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 1 }); for (let k = 0; k < 3; k++) for (let i = 0; i < 12; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.2, 6, 12), tm); t.rotation.y = PI / 2; t.position.set(xb + 0.6 + k * 0.5, y0 + 0.3 + k * 0.4, Z - W / 2 + 0.8 + i * (W - 1.6) / 11); g.add(t); } Colliders.box(xb + 0.1, Z - W / 2 - 0.5, xb + 2.2, Z + W / 2 + 0.5, y0 + 1.4, 'building'); }
-    // overhead sign (gantry) just before the start
-    { const gx = XS - 14, pm = new THREE.MeshStandardMaterial({ color: 0x6a6e76, metalness: 0.6, roughness: 0.5 });
-      for (const sz of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 7.2, 8), pm); p.position.set(gx, y0 + 3.6, Z + sz * (W / 2 + 1.3)); p.castShadow = true; g.add(p); Colliders.circle(gx, Z + sz * (W / 2 + 1.3), 0.25, 8, 'pole'); }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, W + 3.4), pm); beam.position.set(gx, y0 + 6.9, Z); g.add(beam);
-      const t = makeTex(1024, 192, (c, w, h) => { c.fillStyle = '#10131a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23a'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20); c.fillStyle = '#ffd23a'; c.font = '900 92px Arial'; c.textAlign = 'center'; c.fillText('DRAG STRIP', w / 2, 98); c.fillStyle = '#fff'; c.font = '700 44px Arial'; c.fillText('1/8 MILE  ·  201 m  ·  กด O เพื่อแข่ง', w / 2, 158); }, { repeat: false });
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.95), new THREE.MeshBasicMaterial({ map: t })); sign.position.set(gx + 0.22, y0 + 6.9, Z); sign.rotation.y = -PI / 2; g.add(sign); const s2 = sign.clone(); s2.position.x = gx - 0.22; s2.rotation.y = PI / 2; g.add(s2); }
-    // Christmas trees (one per lane, facing -x toward the drivers) beside the strip at the start line
-    const bulbGeo = new THREE.SphereGeometry(0.17, 10, 8), mkB = col => new THREE.MeshBasicMaterial({ color: col });
-    const cols = { b: [0x1a3c80, 0x3a8aff], a: [0x4a3208, 0xffb020], g: [0x0c3a14, 0x38ff62], r: [0x4a0c0c, 0xff2a2a] }; this.treeL = [];
-    for (const [li, lz] of [[0, -3.6], [1, 3.6]]) {
-      const tx = XS + 12, tz = Z + (lz < 0 ? -1 : 1) * (W / 2 + 2.1), post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.7 })); post.position.set(tx, y0 + 2.3, tz); g.add(post); Colliders.circle(tx, tz, 0.35, 5, 'pole');
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.0, 0.9), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6 })); head.position.set(tx - 0.32, y0 + 3.6, tz); g.add(head);
-      const L = { b: [], a: [], g: null, r: null, lane: li }; const bulb = (k, j, yy, off) => { const m = new THREE.Mesh(bulbGeo, mkB(cols[k][0])); m.position.set(tx - 0.52, y0 + yy, tz + off); m.scale.set(0.5, 1, 1); g.add(m); return { m, k }; };
-      L.b = [bulb('b', 0, 4.8, -0.2), bulb('b', 1, 4.8, 0.2)].concat([bulb('b', 2, 4.45, -0.2), bulb('b', 3, 4.45, 0.2)]);
-      L.a = [bulb('a', 0, 4.0, 0), bulb('a', 1, 3.65, 0), bulb('a', 2, 3.3, 0)]; L.g = bulb('g', 0, 2.95, 0); L.r = bulb('r', 0, 2.6, 0); this.treeL.push(L);
-    }
-    // timing board near the finish (shows both lanes)
-    { const bx = XF + 14, bz = Z - W / 2 - 2.6, bc = document.createElement('canvas'); bc.width = 512; bc.height = 256; this.boardCtx = bc.getContext('2d'); this.boardTex = new THREE.CanvasTexture(bc); this.boardTex.encoding = THREE.sRGBEncoding;
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.2, 0.4), new THREE.MeshStandardMaterial({ color: 0x23262c })); post.position.set(bx, y0 + 2.6, bz); g.add(post);
-      const bd = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.5), new THREE.MeshBasicMaterial({ map: this.boardTex })); bd.position.set(bx - 0.25, y0 + 5.6, bz); bd.rotation.y = -PI / 2; g.add(bd); const bk = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.6, 7.1), new THREE.MeshStandardMaterial({ color: 0x15171c })); bk.position.set(bx, y0 + 5.6, bz); g.add(bk);
-      Colliders.circle(bx, bz, 0.3, 8, 'pole'); this.drawBoard(null); }
-    // floodlight poles (visual only) every 70 m
-    { const pm = new THREE.MeshStandardMaterial({ color: 0x55585f, metalness: 0.5, roughness: 0.6 }), hm = new THREE.MeshBasicMaterial({ color: 0xfff2c8 });
-      for (let x = XS - 10; x < xb - 20; x += 70) { const pz = Z + W / 2 + 2.6, p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 11, 6), pm); p.position.set(x, y0 + 5.5, pz); g.add(p); const h = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.6), hm); h.position.set(x, y0 + 11.1, pz - 0.6); g.add(h); Colliders.circle(x, pz, 0.25, 11, 'pole'); } }
-    // simple grandstand + pit tent beside the start
-    { const gx = XS + 4, gz = Z + W / 2 + 7, sm = new THREE.MeshStandardMaterial({ color: 0x7a7d86, roughness: 0.8 }), sm2 = new THREE.MeshStandardMaterial({ color: 0xc23030, roughness: 0.7 });
-      for (let r = 0; r < 4; r++) { const s = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 1.3), r & 1 ? sm2 : sm); s.position.set(gx, y0 + 0.5 + r * 0.55, gz + r * 1.3); g.add(s); const b = new THREE.Mesh(new THREE.BoxGeometry(18, 0.55 * (r + 1), 0.3), sm); b.position.set(gx, y0 + 0.28 * (r + 1), gz + r * 1.3 + 0.55); g.add(b); }
-      Colliders.box(gx - 9, gz - 0.6, gx + 9, gz + 5.6, y0 + 2.5, 'building'); }
+    if (this.built) return; this.built = true; const D = DRAG, XC = D.xc, HW = D.hw, Y = D.y + 0.03, Z0 = D.z0, Z1 = D.z1, ZS = D.zs, ZF = D.zs + D.len, g = new THREE.Group();
+    try { const b = parseFloat(localStorage.getItem('vcd_drag_best')); if (b > 0) this.best = b; } catch (e) { }
+    const flat = (w, l, x, z, y, mat, rot = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat); m.rotation.x = -PI / 2; if (rot) m.rotation.z = rot; m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
+    const box = (w, h, d, x, y, z, mat, shadow = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
+    const poff = (o = {}) => Object.assign({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o);
+    const std = (c, r = 0.85, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+    const bas = (c, o = {}) => new THREE.MeshBasicMaterial(Object.assign({ color: c }, o));
+    // ---------- asphalt deck + sticky launch pads
+    const at = makeTex(512, 512, (c, w, h) => { c.fillStyle = '#2f3138'; c.fillRect(0, 0, w, h); speckle(c, w, h, 5000, 255, 0.06); speckle(c, w, h, 3000, 0, 0.14); c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 2; for (let i = 0; i < 7; i++) { c.beginPath(); c.moveTo(Math.random() * w, 0); c.bezierCurveTo(Math.random() * w, h * 0.3, Math.random() * w, h * 0.6, Math.random() * w, h); c.stroke(); } }); at.repeat.set(HW * 2 / 9, (Z1 - Z0) / 18);
+    const deck = flat(HW * 2, Z1 - Z0, XC, (Z0 + Z1) / 2, Y, new THREE.MeshStandardMaterial({ map: at, roughness: 0.93 })); deck.name = 'dragDeck';
+    const padT = makeTex(256, 512, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(8,8,10,0)'); gr.addColorStop(0.08, 'rgba(8,8,10,0.78)'); gr.addColorStop(0.7, 'rgba(8,8,10,0.7)'); gr.addColorStop(1, 'rgba(8,8,10,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+      c.globalAlpha = 0.5; for (let i = 0; i < 60; i++) { c.fillStyle = Math.random() < 0.5 ? '#000' : '#1a1a1e'; const x = Math.random() * w; c.fillRect(x, Math.random() * h * 0.6, 3 + Math.random() * 14, 40 + Math.random() * 280); } c.globalAlpha = 1; speckle(c, w, h, 1800, 255, 0.05); }, { repeat: false });
+    for (const lx of [-4.2, 4.2]) flat(3.7, 84, XC + lx, ZS + 22, Y + 0.01, new THREE.MeshBasicMaterial(poff({ map: padT, transparent: true, depthWrite: false, polygonOffsetFactor: -1, polygonOffsetUnits: -1, color: 0x9a9a9a })));
+    // ---------- paint
+    const lm = bas(0xf2f2e8, poff()), ym = bas(0xffd23a, poff()), rm = bas(0xe02a2a, poff());
+    const L = (x0, x1, z0, z1, m, dy = 0.02) => flat(x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2, Y + dy, m);
+    L(XC - HW + 0.3, XC - HW + 0.55, Z0, Z1, lm); L(XC + HW - 0.55, XC + HW - 0.3, Z0, Z1, lm);
+    for (let z = Z0 + 4; z < Z1 - 8; z += 14) L(XC - 0.12, XC + 0.12, z, z + 7, lm); // centre dashes
+    for (const lx of [-4.2, 4.2]) { L(XC + lx - 1.9, XC + lx + 1.9, ZS - 0.12, ZS + 0.12, lm); L(XC + lx - 1.9, XC + lx + 1.9, ZS - 0.62, ZS - 0.5, ym); L(XC + lx - 1.9, XC + lx + 1.9, ZS - 1.2, ZS - 1.08, ym); } // start line, stage + pre-stage lines
+    for (const [n, d] of this.MARKS) { if (d > 300 && d < 400 || d > 19 && d < 25) { } L(XC - HW + 0.6, XC + HW - 0.6, ZS + d - 0.1, ZS + d + 0.1, d > 400 ? bas(0xffffff, poff()) : rm, 0.022); }
+    const chk = makeTex(512, 64, (c, w, h) => { for (let i = 0; i < 64; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) & 1 ? '#f4f4f4' : '#111'; c.fillRect(i * 8, j * 8, 8, 8); } }, { repeat: false, aniso: false });
+    flat(HW * 2 - 1.2, 1.3, XC, ZF, Y + 0.025, new THREE.MeshBasicMaterial(poff({ map: chk, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    // ---------- concrete walls (+colliders). Gap in the east wall for the entrance road.
+    const GAP0 = -309, GAP1 = -291, wallM = std(0xbdbdb6, 0.95), capM = std(0xd8d8d2, 0.9), bh = 1.0;
+    const wall = (sx, za, zb, tint) => { const bx = XC + sx * (HW + 0.45), len = zb - za; box(0.5, bh, len, bx, Y + bh / 2, (za + zb) / 2, wallM); box(0.62, 0.14, len, bx, Y + bh, (za + zb) / 2, capM, false);
+      box(0.52, 0.22, len, bx - sx * 0.01, Y + 0.45, (za + zb) / 2, std(tint, 0.8), false); Colliders.box(bx - 0.3, za, bx + 0.3, zb, Y + bh + 0.1, 'building'); };
+    wall(-1, Z0, Z1, 0xd02020); wall(1, GAP1, Z1, 0x1f4fb8); wall(1, Z0, GAP0, 0x1f4fb8);
+    box(HW * 2 + 1.4, bh, 0.5, XC, Y + bh / 2, Z0 - 0.25, wallM); Colliders.box(XC - HW - 0.7, Z0 - 0.5, XC + HW + 0.7, Z0, Y + bh + 0.1, 'building');
+    // ---------- far end: sand arrestor bed, tyre wall, catch fence
+    { const sandT = makeTex(256, 256, (c, w, h) => { c.fillStyle = '#c9b27a'; c.fillRect(0, 0, w, h); speckle(c, w, h, 4000, 255, 0.12); speckle(c, w, h, 3000, 0, 0.1); }); sandT.repeat.set(3, 10);
+      const sz0 = Z1 - 78, sz1 = Z1 - 8; flat(HW * 2 - 0.8, sz1 - sz0, XC, (sz0 + sz1) / 2, Y + 0.035, new THREE.MeshStandardMaterial(poff({ map: sandT, roughness: 1, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))); this.sand = [sz0, sz1];
+      const tm = std(0x131315, 1), tw = new THREE.InstancedMesh(new THREE.TorusGeometry(0.46, 0.22, 6, 12), tm, 4 * 12), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(PI / 2, 0, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1); let n = 0;
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) { ps.set(XC - HW + 0.9 + i * (HW * 2 - 1.8) / 11 + (r & 1 ? 0.4 : 0), Y + 0.25 + r * 0.42, Z1 - 0.7); e.set(PI / 2, 0, 0); q.setFromEuler(e); mt.compose(ps, q, sc); tw.setMatrixAt(n++, mt); } tw.castShadow = true; g.add(tw);
+      box(HW * 2, 1.8, 0.3, XC, Y + 0.9, Z1 + 0.2, std(0xd8d8d8, 0.8), false); for (let i = 0; i < 10; i++) box(HW * 2 / 10, 1.8, 0.31, XC - HW + HW * 2 / 10 * (i + 0.5), Y + 0.9, Z1 + 0.2, std(i & 1 ? 0xd02020 : 0xf2f2f2, 0.8), false); Colliders.box(XC - HW - 0.7, Z1 - 2.2, XC + HW + 0.7, Z1 + 0.5, Y + 2, 'building');
+      const net = makeTex(64, 64, (c, w, h) => { c.strokeStyle = 'rgba(210,210,210,0.9)'; c.lineWidth = 3; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 8, 0); c.lineTo(i * 8, h); c.stroke(); c.beginPath(); c.moveTo(0, i * 8); c.lineTo(w, i * 8); c.stroke(); } }); net.repeat.set(HW * 2 / 2, 3);
+      const fence = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 1.4, 6), new THREE.MeshBasicMaterial({ map: net, transparent: true, side: THREE.DoubleSide, depthWrite: false, alphaTest: 0.2 })); fence.position.set(XC, Y + 4.8, Z1 + 0.6); g.add(fence);
+      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 8, 6), std(0x55585f, 0.6, 0.5)); p.position.set(XC + sx * (HW + 0.7), Y + 4, Z1 + 0.6); g.add(p); } }
+    // ---------- gantries: start sign and finish arch
+    const steel = std(0x6a6e76, 0.5, 0.6), gantry = (z, w, label, sub, accent) => {
+      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 8, 8), steel); p.position.set(XC + sx * (HW + 1.5), Y + 4, z); p.castShadow = true; g.add(p); Colliders.circle(XC + sx * (HW + 1.5), z, 0.28, 8, 'pole'); }
+      box(HW * 2 + 3.6, 0.6, 0.5, XC, Y + 7.8, z, steel, true);
+      const t = makeTex(1024, 256, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#171a22'); gr.addColorStop(1, '#0a0c10'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.strokeStyle = accent; c.lineWidth = 10; c.strokeRect(12, 12, w - 24, h - 24); c.fillStyle = accent; c.font = '900 118px Arial'; c.textAlign = 'center'; c.fillText(label, w / 2, 132); c.fillStyle = '#fff'; c.font = '700 50px Arial'; c.fillText(sub, w / 2, 206); }, { repeat: false });
+      const mat = new THREE.MeshBasicMaterial({ map: t }), sw = HW * 2 + 1.4, sh = sw / 4, s1 = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), mat); s1.position.set(XC, Y + 6.2, z - 0.28); s1.rotation.y = PI; g.add(s1); const s2 = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), mat); s2.position.set(XC, Y + 6.2, z + 0.28); g.add(s2); };
+    gantry(ZS - 18, 0, 'DRAG STRIP', '1/4 MILE · 402 m  ·  กด O เพื่อจับเวลา', '#ffd23a'); gantry(ZF + 6, 0, 'FINISH', '1/4 MILE  ·  402 m', '#46ff7a');
+    // ---------- distance boards on the walls (both sides face the track)
+    const board = (txt, z, sx) => { const t = makeTex(256, 96, (c, w, h) => { c.fillStyle = '#0d1018'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23a'; c.lineWidth = 6; c.strokeRect(4, 4, w - 8, h - 8); c.fillStyle = '#ffd23a'; c.font = '900 64px Arial'; c.textAlign = 'center'; c.fillText(txt, w / 2, 70); }, { repeat: false }); const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.125), new THREE.MeshBasicMaterial({ map: t })); m.position.set(XC + sx * (HW + 0.72), Y + 1.55, z); m.rotation.y = sx > 0 ? -PI / 2 : PI / 2; g.add(m); };
+    for (const [n, d] of this.MARKS) for (const sx of [-1, 1]) board(n === '1/4' ? '1/4 MILE' : n, ZS + d, sx);
+    // sponsor banners (fictional brands) between the distance boards
+    { const brands = [['TURBO OIL', '#d02020', '#fff'], ['NITRO ENERGY', '#1f6fe0', '#ffe14a'], ['REDLINE TIRES', '#111', '#ff3a2a'], ['APEX GARAGE', '#1f9a52', '#fff'], ['SPEED FUEL', '#f2f2f2', '#c01818'], ['HYPER PARTS', '#6a2ad0', '#fff']];
+      const bm = brands.map(([n, bg, fg]) => new THREE.MeshBasicMaterial({ map: makeTex(512, 96, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.font = '900 62px Arial'; c.textAlign = 'center'; c.fillText(n, w / 2, 68); c.strokeStyle = fg; c.lineWidth = 4; c.strokeRect(5, 5, w - 10, h - 10); }, { repeat: false }) }));
+      let k = 0; for (let z = ZS - 6; z < Z1 - 100; z += 26) for (const sx of [-1, 1]) { if (this.MARKS.some(([n, d]) => Math.abs(ZS + d - z) < 4)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6875), bm[(k++) % bm.length]); m.position.set(XC + sx * (HW + 0.72), Y + 1.55, z); m.rotation.y = sx > 0 ? -PI / 2 : PI / 2; g.add(m); } }
+    // ---------- Christmas tree: centre pylon 13 m ahead of the start line, a column per lane facing the drivers (-z)
+    { const tz = ZS + 13, post = box(0.7, 6.2, 0.7, XC, Y + 3.1, tz, std(0x23262c, 0.7)); Colliders.circle(XC, tz, 0.55, 6, 'pole'); box(2.9, 5.0, 0.5, XC, Y + 3.3, tz - 0.45, std(0x15171c, 0.6)); box(3.3, 0.35, 0.65, XC, Y + 5.95, tz - 0.45, std(0xd8a010, 0.6));
+      const bulbG = new THREE.SphereGeometry(0.2, 12, 8); this.treeL = [];
+      for (const [li, vx] of [[0, -0.7], [1, 0.7]]) { const col = new THREE.MeshBasicMaterial({ color: 0x000000 }); void col; const mk = (y, dx) => { const m = new THREE.Mesh(bulbG, new THREE.MeshBasicMaterial({ color: 0x222222 })); m.position.set(XC + vx + dx, Y + y, tz - 0.78); m.scale.set(1, 1, 0.5); g.add(m); return { m }; };
+        // visible from the driver's seat: east lane = +x, which is on the driver's left when heading +z, so the tree columns are mirrored accordingly (vx<0 -> west lane)
+        this.treeL.push({ b: [mk(5.3, -0.22), mk(5.3, 0.22), mk(4.9, -0.22), mk(4.9, 0.22)], a: [mk(4.35, 0), mk(3.95, 0), mk(3.55, 0)], g: mk(3.1, 0), r: mk(2.65, 0) }); }
+      const lab = makeTex(256, 64, (c, w, h) => { c.fillStyle = '#15171c'; c.fillRect(0, 0, w, h); c.fillStyle = '#9aa'; c.font = '700 30px Arial'; c.textAlign = 'center'; c.fillText('PRE · STAGE · GO', w / 2, 42); }, { repeat: false }); const lm2 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7), new THREE.MeshBasicMaterial({ map: lab })); lm2.position.set(XC, Y + 2.0, tz - 0.71); lm2.rotation.y = PI; g.add(lm2); }
+    // ---------- timing board (east side near the finish; faces the track)
+    { const bz = ZF - 22, bx = XC + HW + 4.2, bc = document.createElement('canvas'); bc.width = 768; bc.height = 384; this.boardCtx = bc.getContext('2d'); this.boardTex = new THREE.CanvasTexture(bc); this.boardTex.encoding = THREE.sRGBEncoding; this.boardTex.anisotropy = 4;
+      for (const dz of [-3.2, 3.2]) { const p = box(0.5, 6.4, 0.5, bx + 0.3, Y + 3.2, bz + dz, std(0x23262c)); void p; Colliders.circle(bx + 0.3, bz + dz, 0.4, 6, 'pole'); }
+      box(0.5, 4.6, 8.4, bx + 0.45, Y + 6.6, bz, std(0x15171c, 0.6));
+      const bd = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 4.0), new THREE.MeshBasicMaterial({ map: this.boardTex })); bd.position.set(bx + 0.18, Y + 6.6, bz); bd.rotation.y = -PI / 2; g.add(bd); this.drawBoard(null); }
+    // ---------- control tower (east, at the finish) and two grandstands (east, along the first half)
+    { const tx = XC + HW + 11.5, tz = ZF - 4; box(9, 3.6, 7, tx, Y + 1.8, tz, std(0xcfd2d8, 0.8)); box(9.6, 3.2, 7.6, tx, Y + 5.4, tz, std(0x39414d, 0.6)); box(9.8, 0.35, 7.8, tx, Y + 7.18, tz, std(0xe8e8ec, 0.7));
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 7.0), new THREE.MeshStandardMaterial({ color: 0x69a8d8, roughness: 0.1, metalness: 0.6, emissive: 0x16324a, emissiveIntensity: 0.6 })); gl.position.set(tx - 4.85, Y + 5.5, tz); g.add(gl);
+      const gl2 = gl.clone(); gl2.scale.set(1, 1, 0.9); gl2.position.set(tx - 4.85, Y + 2.2, tz); gl2.scale.y = 0.5; g.add(gl2);
+      const an = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 5, 5), std(0xaaaaaa)); an.position.set(tx + 3, Y + 9.5, tz + 2); g.add(an); const dish = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6, 0, PI * 2, 0, PI / 2), std(0xf0f0f0)); dish.position.set(tx - 2, Y + 7.6, tz - 2); dish.rotation.x = -PI / 3; g.add(dish);
+      Colliders.box(tx - 4.6, tz - 3.6, tx + 4.6, tz + 3.6, Y + 7.3, 'building'); }
+    for (const [gz, gl] of [[ZS + 55, 70], [ZS + 190, 56]]) { const gx = XC + HW + 7.2, seatM = [std(0xc23030, 0.7), std(0x2a4fb0, 0.7), std(0xe0e0e4, 0.7)], conc = std(0x7a7d86, 0.9);
+      for (let r = 0; r < 6; r++) { const hgt = 0.55 + r * 0.6, cx = gx - 3.6 + r * 1.3; box(1.3, hgt, gl, cx, Y + hgt / 2, gz, conc, false); box(1.0, 0.1, gl - 0.6, cx - 0.1, Y + hgt + 0.05, gz, seatM[(r + (gz > ZS + 100 ? 1 : 0)) % 3], false); }
+      box(0.2, 4.4, gl, gx + 4.35, Y + 2.2, gz, conc, false); box(0.12, 1.0, gl, gx - 4.2, Y + 1.05, gz, std(0xd8d8d2), false);
+      // stepped risers are drawn as stacked boxes narrowing towards the back: the front tier is the lowest, nearest the track
+      for (let k = 0; k < 6; k++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 5), steel); p.position.set(gx - 3.6, Y + 3, gz - gl / 2 + 1 + k * (gl - 2) / 5); g.add(p); }
+      const roof = box(8.6, 0.18, gl + 1, gx + 0.6, Y + 6.3, gz, std(0xdfe1e6, 0.7)); roof.rotation.z = 0.1; Colliders.box(gx - 4.2, gz - gl / 2, gx + 4.5, gz + gl / 2, Y + 4, 'building'); }
+    // ---------- paddock (west bank, near the start): tents, containers, barrels
+    { const cols = [0xd02020, 0x1f6fe0, 0xf2f2f2, 0xffb020, 0x1f9a52], tz0 = ZS - 36; for (let k = 0; k < 7; k++) { const tx = XC - HW - 7.5 - (k % 2) * 7.6, tzz = tz0 + Math.floor(k / 2) * 11 + (k % 2) * 2; const cm = std(cols[k % cols.length], 0.8);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.7, 1.3, 4), cm); roof.rotation.y = PI / 4; roof.position.set(tx, Y + 3.5, tzz); roof.castShadow = true; g.add(roof); for (const [a, b] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.9, 5), std(0xdddddd, 0.4, 0.5)); p.position.set(tx + a, Y + 1.45, tzz + b); g.add(p); } box(2.4, 0.9, 1.0, tx, Y + 0.45, tzz, std(0x4a4d55, 0.8), false); Colliders.box(tx - 2.4, tzz - 2.4, tx + 2.4, tzz + 2.4, Y + 1, 'prop'); }
+      for (let k = 0; k < 3; k++) { const cx = XC - HW - 24, cz = ZS - 30 + k * 13; box(2.5, 2.6, 6.1, cx, Y + 1.3, cz, std([0x2a5ca8, 0xa83a2a, 0x3a8a4a][k], 0.7)); Colliders.box(cx - 1.25, cz - 3.05, cx + 1.25, cz + 3.05, Y + 2.6, 'building'); }
+      for (let k = 0; k < 8; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 10), std(k & 1 ? 0xff7a1a : 0xf2f2f2, 0.6)); b.position.set(XC + HW + 1.6 + (k % 2) * 0.1, Y + 0.45, ZS - 30 + k * 2.2); g.add(b); } }
+    // ---------- entrance road from the city (east edge at x=-367, z=-300) to the gap in the east wall
+    { const pts = []; for (let x = -368; x >= XC + HW + 0.5; x -= 4) pts.push(x); pts.push(XC + HW + 0.5); const rt = makeTex(128, 128, (c, w, h) => { c.fillStyle = '#34363d'; c.fillRect(0, 0, w, h); speckle(c, w, h, 900, 255, 0.07); c.fillStyle = '#e8e8dc'; c.fillRect(0, h / 2 - 3, w, 6); c.fillStyle = '#34363d'; c.fillRect(w / 2, h / 2 - 4, w / 2, 8); });
+      rt.repeat.set((pts.length - 1) * 4 / 14, 1); const pos = [], uv = [], idx = [], zc = -300, hw2 = 8; pts.forEach((x, i) => { const yy = terrainH(x, zc) + 0.08; pos.push(x, yy, zc - hw2, x, yy, zc + hw2); uv.push(i / (pts.length - 1), 0, i / (pts.length - 1), 1); if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); rg.computeVertexNormals(); const rm2 = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: rt, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); rm2.receiveShadow = true; g.add(rm2); }
+    // ---------- floodlights (poles + glow + ground pools that follow day/night)
+    { const pm = std(0x4d5058, 0.6, 0.5), hm = bas(0xfff2cf), pools = []; let n = 0;
+      for (let z = Z0 + 14; z < Z1 - 20; z += 56) for (const sx of [-1, 1]) { const px = XC + sx * (HW + 2.4); if (sx > 0 && z > GAP0 - 10 && z < GAP1 + 10) continue; const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 11, 6), pm); p.position.set(px, Y + 5.5, z); g.add(p); Colliders.circle(px, z, 0.25, 11, 'pole');
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.14), pm); arm.position.set(px - sx * 1.3, Y + 11, z); g.add(arm); const hd = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, 0.7), hm); hd.position.set(px - sx * 2.4, Y + 10.95, z); g.add(hd);
+        StaticGlow.add(px - sx * 2.4, Y + 10.9, z, 1.0, 0.92, 0.7, 4.6); pools.push([px - sx * 4.5, z]); n++; }
+      if (CityMat.pool) { const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-PI / 2); for (const [px, z] of pools) { const m = new THREE.Mesh(pg, CityMat.pool); m.position.set(px, Y + 0.08, z); m.scale.set(26, 1, 26); m.renderOrder = 2; g.add(m); } } }
     scene.add(g); this.root = g;
-    // HUD
-    const h = document.createElement('div'); h.id = 'dragHud'; h.style.cssText = 'position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:20;display:none;pointer-events:none;text-align:center;font:900 22px/1.25 Arial,sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 14px #000;letter-spacing:1px'; document.body.appendChild(h); this.hud = h;
+    // HUD (time slip)
+    const h = document.createElement('div'); h.id = 'dragHud'; h.style.cssText = 'position:fixed;left:50%;top:13%;transform:translateX(-50%);z-index:20;display:none;pointer-events:none;text-align:center;font:900 22px/1.35 Arial,sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 14px #000;letter-spacing:1px'; document.body.appendChild(h); this.hud = h;
   },
   drawBoard(r) {
-    const c = this.boardCtx; if (!c) return; c.fillStyle = '#0a0c10'; c.fillRect(0, 0, 512, 256); c.textAlign = 'center'; c.fillStyle = '#ffd23a'; c.font = '900 34px Arial'; c.fillText('DRAG TIMES', 256, 40);
-    c.font = '700 22px Arial'; c.fillStyle = '#8fd0ff'; c.fillText('คุณ', 140, 78); c.fillStyle = '#ff9a8a'; c.fillText('คู่แข่ง', 372, 78);
-    const f = (v, d = 3) => v == null ? '-.---' : v.toFixed(d); const rows = [['RT', 'rt'], ['ET', 'et'], ['KM/H', 'sp']];
-    c.font = '900 40px "Courier New",monospace'; rows.forEach(([n, k], i) => { const y = 130 + i * 55; c.fillStyle = '#aaa'; c.font = '700 20px Arial'; c.fillText(n, 256, y - 6); c.font = '900 42px "Courier New",monospace'; c.fillStyle = '#fff';
-      const a = r && r.me ? r.me[k] : null, b = r && r.opp ? r.opp[k] : null; c.fillText(k === 'sp' ? (a == null ? '---' : a.toFixed(0)) : f(a, k === 'rt' ? 3 : 2), 120, y + 24); c.fillText(k === 'sp' ? (b == null ? '---' : b.toFixed(0)) : f(b, k === 'rt' ? 3 : 2), 392, y + 24); });
-    if (r && r.win) { c.fillStyle = r.win === 'me' ? '#46ff7a' : '#ff5a4a'; c.font = '900 26px Arial'; c.fillText(r.win === 'me' ? 'WIN' : 'LOSE', r.win === 'me' ? 140 : 372, 246); }
+    const c = this.boardCtx; if (!c) return; c.fillStyle = '#07090d'; c.fillRect(0, 0, 768, 384); c.textAlign = 'center'; c.fillStyle = '#ffd23a'; c.font = '900 40px Arial'; c.fillText('TIME SLIP  ·  1/4 MILE', 384, 48);
+    c.strokeStyle = '#2a3140'; c.lineWidth = 2; c.beginPath(); c.moveTo(30, 66); c.lineTo(738, 66); c.stroke();
+    const rows = [['R/T', r && r.rt], ['60′', r && r.m[0] && r.m[0].t], ['1/8', r && r.m[1] && r.m[1].t, r && r.m[1] && r.m[1].v], ['1000′', r && r.m[2] && r.m[2].t], ['1/4', r && r.m[3] && r.m[3].t, r && r.m[3] && r.m[3].v]];
+    rows.forEach(([n, t, v], i) => { const y = 112 + i * 52; c.textAlign = 'left'; c.fillStyle = '#8fb4d8'; c.font = '800 32px Arial'; c.fillText(n, 50, y); c.textAlign = 'right'; c.fillStyle = '#eaffea'; c.font = '900 40px "Courier New",monospace'; c.fillText(t == null || t === undefined || t === false ? '-.---' : t.toFixed(n === 'R/T' ? 3 : 3), 470, y);
+      if (i === 1 || i === 3 || i === 4 || i === 2) { c.fillStyle = '#ffb84a'; c.font = '800 30px "Courier New",monospace'; c.textAlign = 'right'; c.fillText(v == null || v === undefined ? '' : v.toFixed(0) + ' km/h', 720, y); } });
+    c.textAlign = 'center'; c.fillStyle = '#8a93a4'; c.font = '700 26px Arial'; c.fillText(this.best ? 'สถิติดีที่สุด 1/4 ไมล์ ' + this.best.toFixed(3) + ' s' : 'ยังไม่มีสถิติ', 384, 372); if (r && r.red) { c.fillStyle = '#ff3a2a'; c.font = '900 44px Arial'; c.fillText('RED LIGHT', 384, 340); }
     this.boardTex.needsUpdate = true;
   },
-  setBulb(b, on) { b.m.material.color.setHex(cols_of(b.k)[on ? 1 : 0]); },
-  tree(l, s) { // s: {pre,stage,amb(0-3),green,red}
-    const L = this.treeL[l]; if (!L) return; L.b[0].m.material.color.setHex(s.pre ? 0x3a8aff : 0x1a3c80); L.b[1].m.material.color.setHex(s.pre ? 0x3a8aff : 0x1a3c80); L.b[2].m.material.color.setHex(s.stage ? 0x3a8aff : 0x1a3c80); L.b[3].m.material.color.setHex(s.stage ? 0x3a8aff : 0x1a3c80);
-    L.a.forEach((b, i) => b.m.material.color.setHex(s.amb > i ? 0xffb020 : 0x4a3208)); L.g.m.material.color.setHex(s.green ? 0x38ff62 : 0x0c3a14); L.r.m.material.color.setHex(s.red ? 0xff2a2a : 0x4a0c0c);
-  },
+  tree(l, s) { const L = this.treeL[l]; if (!L) return; const set = (b, on, hi, lo) => b.m.material.color.setHex(on ? hi : lo);
+    L.b.forEach((b, i) => set(b, i < 2 ? s.pre : s.stage, 0x3a8aff, 0x142a58)); L.a.forEach((b, i) => set(b, s.amb > i, 0xffb020, 0x4a3208)); set(L.g, s.green, 0x38ff62, 0x0c3a14); set(L.r, s.red, 0xff2a2a, 0x4a0c0c); },
+  treeAll(s) { this.tree(0, s); this.tree(1, s); },
   say(t) { if (this.hud) { this.hud.innerHTML = t; this.hud.style.display = t ? 'block' : 'none'; } },
-  laneZ(i) { return DRAG.z + (i ? 3.6 : -3.6); },
   start() {
-    const P = Game.player, c = P.car; if (!c || c.mode !== 'player' || this.st !== 'idle') return; const D = DRAG, key = c.key, T = c.T;
-    const ml = c.z >= D.z ? 1 : 0, ol = 1 - ml; this.lane = ml; this.me = c; Car.forceModel = true; let o;
-    try { o = new Car(key, c.color, D.xs - T.L / 2 - 0.7, this.laneZ(ol), PI / 2); } finally { Car.forceModel = false; }
-    o.mode = 'ai'; o.engineOn = true; o.hand = false; o.throttle = 0; o.brake = 1; o.u = 0; o.speed = 0; o.driverless = true; o.dragOpp = true; this.opp = o; o.sync && o.sync();
-    c.x = D.xs - T.L / 2 - 0.7; c.z = this.laneZ(ml); c.h = PI / 2; c.u = c.v = c.r = 0; c.vx = c.vz = 0; c.speed = 0; c.y = groundY(c.x, c.z); c.sync && c.sync();
-    this.t = 0; this.st = 'stage'; this.rec = { me: { rt: null, et: null, sp: null, t0: null, tf: null, mv: null, lx: c.x + T.L / 2 }, opp: { rt: null, et: null, sp: null, t0: null, tf: null, mv: null, lx: o.x + o.T.L / 2 }, win: null }; this.opp_delay = rand(0.18, 0.4); this.opp_pow = rand(0.9, 1.0); this.tGreen = null; this.drawBoard(null);
-    this.tree(0, { pre: 1, stage: 1 }); this.tree(1, { pre: 1, stage: 1 }); Game.notify('เข้าประจำที่ — รอไฟ Christmas tree', 'info');
+    const P = Game.player, c = P.car; if (!c || c.mode !== 'player' || this.st !== 'idle') return; const D = DRAG, T = c.T;
+    this.lane = c.x >= D.xc ? 1 : 0; this.me = c; c.x = this.laneX(this.lane); c.z = D.zs - T.L / 2 - 0.6; c.h = 0; c.u = c.v = c.r = 0; c.vx = c.vz = 0; c.speed = 0; c.y = groundY(c.x, c.z); c.sync && c.sync();
+    this.t = 0; this.st = 'stage'; this.rec = { rt: null, m: [null, null, null, null], mv: null, t0: null, lz: c.z + T.L / 2, red: false, done: false }; this.tGreen = null; this.drawBoard(null);
+    this.treeAll({ pre: 1, stage: 1 }); Game.notify('เข้าประจำที่ — รอไฟ Christmas tree', 'info');
   },
-  finish(why, win) {
-    const r = this.rec; if (r) { r.win = win; this.drawBoard({ me: this.mapRes(r.me), opp: this.mapRes(r.opp), win }); }
-    this.st = 'done'; this.t = 0; this.runs++;
-    if (win === 'me') { this.wins++; const pay = 500; Game.money += pay; Game.notify('🏁 ชนะการแข่ง Drag! +$' + pay, 'cash'); Game.banner && Game.banner('WINNER', '$' + pay, 'pass'); }
-    else if (win === 'opp') Game.notify('แพ้การแข่ง — ' + why, 'info'); else Game.notify(why, 'info');
-    const m = r && r.me; this.say(win === 'me' || win === 'opp' ? `<span style="color:${win === 'me' ? '#46ff7a' : '#ff5a4a'}">${win === 'me' ? 'ชนะ!' : 'แพ้'}</span><br><span style="font-size:16px">${win === 'opp' && why ? why + '<br>' : ''}RT ${m && m.rt != null ? m.rt.toFixed(3) : '-'} s · ET ${m && m.et != null ? m.et.toFixed(2) : '-'} s · ${m && m.sp != null ? m.sp.toFixed(0) : '-'} km/h</span>` : `<span style="color:#ff5a4a">${why}</span>`);
-    this.tree(0, { pre: 1, stage: 1, amb: 0 }); this.tree(1, { pre: 1, stage: 1, amb: 0 }); this.cool = 2;
+  finish(why, ok) {
+    const r = this.rec; this.st = 'done'; this.t = 0; this.runs++; this.cool = 2; this.treeAll({ pre: 1, stage: 1 }); let html;
+    if (ok) { const et = r.m[3].t; let nb = false; if (!this.best || et < this.best) { this.best = et; nb = true; try { localStorage.setItem('vcd_drag_best', String(et)); } catch (e) { } Game.notify('🏁 สถิติใหม่ 1/4 ไมล์ ' + et.toFixed(3) + ' s', 'cash'); }
+      const f = x => x ? x.t.toFixed(3) : '-'; html = `<span style="color:#46ff7a">${nb ? 'สถิติใหม่!' : 'เข้าเส้นชัย'}</span><br><span style="font-size:17px;line-height:1.5">RT ${r.rt != null ? r.rt.toFixed(3) : '-'} · 60′ ${f(r.m[0])}<br>1/8 ไมล์ ${f(r.m[1])} s @ ${r.m[1] ? r.m[1].v.toFixed(0) : '-'} km/h<br>1/4 ไมล์ ${f(r.m[3])} s @ ${r.m[3].v.toFixed(0)} km/h</span>`; }
+    else html = `<span style="color:#ff5a4a">${why}</span>`;
+    r.done = true; this.drawBoard(r); this.say(html);
   },
-  mapRes(x) { return x ? { rt: x.rt, et: x.et, sp: x.sp } : null; },
-  end() { // clean up the opponent, let the player drive on
-    const o = this.opp; this.opp = null; if (o) { o.mode = 'parked'; o.hand = true; o.engineOn = false; o.throttle = 0; try { if (Cars.indexOf(o) >= 0) { Traffic.list.push(o); } } catch (e) { } o.dragOpp = false; setTimeout(() => { try { if (Game.player.car !== o && !o.driver) { const i = Traffic.list.indexOf(o); if (i >= 0) Traffic.list.splice(i, 1); o.dispose && o.dispose(); } } catch (e) { } }, 20000); }
-    this.me = null; this.st = 'idle'; this.say(''); this.tree(0, {}); this.tree(1, {});
-  },
-  // advance one racer: reads front-bumper position, interpolates line crossings
-  track(R, c, tNow, dt) {
-    const fx = c.x + Math.sin(c.h) * c.T.L / 2, px = R.lx; R.lx = fx; const D = DRAG; const cross = X => (px < X && fx >= X) ? (tNow - dt + dt * (X - px) / Math.max(1e-6, fx - px)) : null;
-    if (R.mv === null && Math.abs(c.speed) > 0.6) R.mv = tNow;
-    if (R.t0 === null) { const t = cross(D.xs); if (t !== null) { R.t0 = t; R.sp0 = c.speed; } }
-    if (R.tf === null && R.t0 !== null) { const t = cross(D.xs + D.len); if (t !== null) { R.tf = t; R.et = t - R.t0; R.sp = Math.abs(c.speed) * 3.6; } }
-  },
+  end() { this.me = null; this.st = 'idle'; this.say(''); this.treeAll({}); },
   update(dt) {
-    if (!this.built) return; const P = Game.player;
-    if (this.cool > 0) this.cool -= dt;
+    if (!this.built) return; const P = Game.player, D = DRAG; if (this.cool > 0) this.cool -= dt; const c = this.me;
+    { const pc = P.car; if (pc && pc.mode === 'player' && this.sand.length && pc.z > this.sand[0] && pc.z < this.sand[1] + 8 && Math.abs(pc.x - D.xc) < D.hw && pc.u > 0) pc.u -= pc.u * Math.min(1, 1.6 * dt); } // sand arrestor bed
     if (this.st === 'idle') {
-      const c = P.car; if (c && c.mode === 'player' && !c.wreck && !c.dead && this.inStage(c) && Math.abs(c.speed) * 3.6 < 15 && !(Game.over)) {
-        Game.prompt = 'กด O เพื่อแข่ง Drag (1/8 ไมล์) กับคู่แข่ง'; if (this.cool <= 0 && Input.hit('KeyO')) this.start();
-      }
+      const pc = P.car; if (pc && pc.mode === 'player' && !pc.wreck && !pc.dead && this.inStage(pc) && Math.abs(pc.speed) * 3.6 < 15 && !Game.over) { Game.prompt = 'กด O เพื่อจับเวลา Drag 1/4 ไมล์ (402 ม.)'; if (this.cool <= 0 && Input.hit('KeyO')) this.start(); }
       return;
     }
-    const c = this.me, o = this.opp, r = this.rec; this.t += dt;
-    if (this.st === 'done') { if (this.t > 6) this.end(); return; }
-    // abort conditions
-    if (P.car !== c || !c || c.dead || c.wreck) { if (c && (c.dead || c.wreck)) return this.finish('รถพัง', 'opp'); this.say('<span style="color:#ff5a4a">ออกจากรถ — ยกเลิกการแข่ง</span>'); this.opp && (this.opp.throttle = 0, this.opp.brake = 1); this.st = 'done'; this.t = 3; return; }
-    if (!o || o.dead || o.wreck) { this.finish('คู่แข่งรถพัง', 'me'); return; }
-    // tree sequence: 0-1.4 s staged; then ambers at 1.4, 1.9, 2.4; green at 2.9
-    const t = this.t, TG = 2.9, amb = t < 1.4 ? 0 : t < 1.9 ? 1 : t < 2.4 ? 2 : t < 2.9 ? 3 : 3;
+    const r = this.rec; this.t += dt;
+    if (this.st === 'done') { if (this.t > 9) this.end(); return; }
+    if (P.car !== c || !c || c.dead || c.wreck) { if (c && (c.dead || c.wreck)) { this.finish('รถพัง — จบการวิ่ง', false); return; } this.say('<span style="color:#ff5a4a">ออกจากรถ — ยกเลิกการวิ่ง</span>'); this.st = 'done'; this.t = 6.5; return; }
+    const T = c.T, fz = c.z + Math.cos(c.h) * T.L / 2, pz = r.lz; r.lz = fz; const TG = 2.9, t = this.t;
     if (this.st === 'stage') {
-      o.throttle = 0; o.brake = 1; o.steerIn = 0; this.say(t < 1.4 ? 'เตรียมพร้อม…' : '');
-      const me = r.me; me.lx = c.x + Math.sin(c.h) * c.T.L / 2;
-      if (c.x + Math.sin(c.h) * c.T.L / 2 > DRAG.xs - 0.05 && t < TG) { // red light: crossed the start line before green
-        this.tree(this.lane, { pre: 1, stage: 1, amb: 0, red: 1 }); this.finish('ออกตัวก่อนไฟเขียว (Red light) — ถูกตัดสิทธิ์', 'opp'); return; }
-      if (t >= TG) { this.st = 'run'; this.tGreen = this.t; this.tree(0, { pre: 1, stage: 1, amb: 3, green: 1 }); this.tree(1, { pre: 1, stage: 1, amb: 3, green: 1 }); this.say('GO!'); }
-      else { const s = { pre: 1, stage: 1, amb }; this.tree(0, s); this.tree(1, s); }
+      this.say(t < 1.4 ? 'เตรียมพร้อม…' : '');
+      if (fz > D.zs - 0.05 && t < TG) { r.red = true; this.treeAll({ pre: 1, stage: 1, red: 1 }); this.finish('ออกตัวก่อนไฟเขียว (RED LIGHT) — วิ่งไม่ถูกบันทึก', false); return; }
+      if (t >= TG) { this.st = 'run'; this.tGreen = t; this.treeAll({ pre: 1, stage: 1, amb: 3, green: 1 }); this.say('GO!'); }
+      else this.treeAll({ pre: 1, stage: 1, amb: t < 1.4 ? 0 : t < 1.9 ? 1 : t < 2.4 ? 2 : 3 });
       return;
     }
-    if (this.st === 'run') {
-      const tr = this.t; if (tr - this.tGreen > 0.7) this.say('');
-      // AI opponent: launch after its reaction time, ramp the throttle, keep the lane centre
-      const D = DRAG, ol = 1 - this.lane, lz = this.laneZ(ol), since = tr - this.tGreen - this.opp_delay;
-      o.brake = since < 0 ? 1 : 0; o.throttle = since < 0 ? 0 : Math.min(this.opp_pow, 0.55 + since * 0.5); o.engineOn = true; o.hand = false;
-      { const ld = Math.max(8, Math.abs(o.speed) * 0.5), dx = D.xs + 400 - o.x, dz = lz - o.z; const lx = Math.cos(o.h), lzv = -Math.sin(o.h), lat = (dx + 0) * lx + dz * lzv - 0, fwd = dx * Math.sin(o.h) + dz * Math.cos(o.h), tx = o.x + Math.sin(o.h) * ld, tz = o.z + Math.cos(o.h) * ld; void lat; void fwd; void tx; void tz;
-        const px = o.x + Math.sin(o.h) * ld, pz = lz, ddx = px - o.x, ddz = pz - o.z, lt = ddx * lx + ddz * lzv, fw = ddx * Math.sin(o.h) + ddz * Math.cos(o.h), al = Math.atan2(lt, Math.max(0.1, fw)), del = Math.atan2(2 * o.T.wb * Math.sin(al), ld * ld), ms = Math.max(0.1, o.T.steer || 0.5); o.steerIn = clamp(del / ms * 1.4, -1, 1); }
-      this.track(r.me, c, tr, dt); this.track(r.opp, o, tr, dt);
-      for (const [R, id] of [[r.me, 'me'], [r.opp, 'opp']]) if (R.t0 !== null && R.rt === null) R.rt = Math.max(0, (R.mv !== null ? R.mv : R.t0) - this.tGreen);
-      if (r.opp.rt === null && since >= 0) r.opp.rt = this.opp_delay;
-      const fm = r.me.tf !== null, fo = r.opp.tf !== null;
-      if (fm || fo) {
-        const tm = fm ? r.me.tf : 1e9, to = fo ? r.opp.tf : 1e9; const win = tm <= to ? 'me' : 'opp';
-        // let the loser's result fill in a moment, then judge by who crossed first (from green)
-        o.throttle = 0; o.brake = 0.7; if (!this._fin) this._fin = this.t; if ((fm && fo) || this.t - this._fin > 3.5 || true) { this._fin = null; this.finish(win === 'opp' ? 'คู่แข่งถึงเส้นชัยก่อน' : '', win); }
-        return;
-      }
-      if (tr - this.tGreen > 45 || Math.abs(c.z - DRAG.z) > 14) this.finish('หมดเวลา — ไม่จบการแข่ง', 'opp');
-    }
-  },
-  afterFinishDrive() { const o = this.opp; if (o && this.st === 'done') { o.throttle = 0; o.brake = 0.6; } }
+    // run
+    const tr = t - this.tGreen; if (tr > 0.7 && tr < 1) this.say('');
+    if (r.mv === null && Math.abs(c.speed) > 0.5) r.mv = tr;
+    const cross = Z => (pz < Z && fz >= Z) ? (tr - dt + dt * (Z - pz) / Math.max(1e-6, fz - pz)) : null;
+    if (r.t0 === null) { const x = cross(D.zs); if (x !== null) { r.t0 = x; r.rt = Math.max(0, (r.mv !== null ? r.mv : x) - 0); r.rt = Math.max(0, Math.min(r.rt, x)); } }
+    else this.MARKS.forEach(([n, d], i) => { if (!r.m[i]) { const x = cross(D.zs + d); if (x !== null) { r.m[i] = { t: x - r.t0, v: Math.abs(c.speed) * 3.6 }; this.drawBoard(r); if (i === 3) this.finish('', true); } } });
+    if (r.done) return;
+    if (tr > 70 || Math.abs(c.x - D.xc) > D.hw + 4 || c.z > D.z1 + 4) this.finish('หมดเวลา / ออกนอกลู่ — จบการวิ่ง', false);
+  }
 };
-function cols_of(k) { return { b: [0x1a3c80, 0x3a8aff], a: [0x4a3208, 0xffb020], g: [0x0c3a14, 0x38ff62], r: [0x4a0c0c, 0xff2a2a] }[k]; }
 // ---- 07k_career.js
 // ================================================================
 //  CAREERS — ตำรวจ / หมอ / ช่างซ่อม.  Only an admin can give a career (/career name job, or the admin panel); it is stored on the account on the
@@ -12055,8 +12054,7 @@ function blips() { // list of {x,z,color,shape,r,label}
   if (Game.wanted > 0) for (const c of Cars) if (c.mode === 'police' && !c.wreck) out.push({ x: c.x, z: c.z, c: (Math.floor(Game.time * 4) & 1) ? '#ff3a3a' : '#3a7aff', s: 'ci', r: 4.5, near: 1 });
   for (const o of Pickups.list) if (o.type === 'package' && !o.taken && false) out.push({ x: o.x, z: o.z, c: '#ffc020', s: 'ci', r: 3 });
   for (const sh of Shops.list) out.push({ x: sh.x, z: sh.z, c: sh.color, s: 'ic', ic: sh.icon, r: 7, l: sh.name });
-  out.push({ x: DRAG.xs + 60, z: DRAG.z, c: '#ffd23a', s: 'ic', ic: '🏁', r: 7, l: 'DRAG' });
-  out.push({ x: DRAG.xs + 60, z: DRAG.z, c: '#ffd23a', s: 'ic', ic: '🏁', r: 7, l: 'DRAG' });
+  out.push({ x: DRAG.xc, z: DRAG.zs + 60, c: '#ffd23a', s: 'ic', ic: '🏁', r: 7, l: 'DRAG' });
   for (const b of RP.blipList()) out.push(b);
   for (const b of Net.blips()) out.push(b);
   if (Game.waypoint) out.push({ x: Game.waypoint.x, z: Game.waypoint.z, c: '#ff39b4', s: 'wp', r: 7, l: 'WAYPOINT' });
