@@ -6259,7 +6259,7 @@ function ensureCarMats() {
   CarMat.glass = new THREE.MeshStandardMaterial({ color: 0x0a1018, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.8 });
   CarMat.trim = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.6, metalness: 0.15, envMapIntensity: 0.7 });
   CarMat.head = new THREE.MeshStandardMaterial({ color: 0xdfe6f0, emissive: 0xfff2d0, emissiveIntensity: 0.1, roughness: 0.1, metalness: 0.2 });
-  CarMat.headOn = CarMat.head.clone(); CarMat.headOn.emissiveIntensity = 2.6; CarMat.headOn.color.set(0xffffff);
+  CarMat.headOn = CarMat.head.clone(); CarMat.headOn.emissiveIntensity = 0.22; // lens only gets a faint warm tint: the light itself is the ground pool / beam, no glowing blob on the lens
   CarMat.wheel = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.55, metalness: 0.5, envMapIntensity: 1.0, side: THREE.DoubleSide });
   CarMat.plate = new THREE.MeshStandardMaterial({ color: 0xf0f0e8, roughness: 0.5 });
   CarMat.lightbarR = new THREE.MeshBasicMaterial({ color: 0xff2020 }); CarMat.lightbarB = new THREE.MeshBasicMaterial({ color: 0x2a5cff });
@@ -6377,7 +6377,7 @@ class Car {
     const T = this.T, g = this.geo, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
     this.paintMat = new THREE.MeshPhysicalMaterial({ color: this.paintCol, vertexColors: true, roughness: 0.38, metalness: 0.45, clearcoat: 0.45, clearcoatRoughness: 0.12, envMapIntensity: 0.9 });
     if (T.police) this.paintMat.color.setRGB(1, 1, 1);
-    this.tailMat = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.3 });
+    this.tailMat = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.4 });
     this.headMat = CarMat.head;
     const mk = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; body.add(m); return m; };
     this.mPaint = mk(g.paint, this.paintMat); this.mGlass = mk(g.glass, CarMat.glass); this.mTrim = mk(g.trim, CarMat.trim, false); this.mLamp = mk(g.lamp, this.headMat, false); this.mTail = mk(g.tail, this.tailMat, false);
@@ -6617,7 +6617,7 @@ class Car {
     const on = night > 0.3 && (this.mode !== 'parked' && this.engineOn || this.forceLights); this.lights = on; if (on !== this._lampOn) { this._lampOn = on; this.setLamp(on); } if (this.pool.material !== CarMat.pool) this.pool.material.opacity = CarMat.pool.opacity;
     this.pool.visible = on && near && !this.wreck; if (this.pool.visible) { this.pool.position.set(0, 0.06, (this.poolZ !== undefined ? this.poolZ : T.L / 2) + 7); }
     if (this.sigL || this.sigR || this.sigM) this.updateSignals();
-    const br = this.brake > 0.1 || (this.reverse && false); this.tailMat.emissiveIntensity = br ? 2.2 : (on ? 0.9 : 0.25);
+    const br = this.brake > 0.1 || (this.reverse && false); this.tailMat.emissiveIntensity = br ? 0.5 : (on ? 0.14 : 0.06);
     // door animation
     // police lights
     if (T.police && this.siren && !this.wreck) { this.sirenT += dt; const ph = (this.sirenT * 6) % 2 < 1; this.lbR.visible = ph; this.lbB.visible = !ph; if (near) { const sz = T.siren ? T.siren.z : -0.1, sy = T.siren ? T.siren.y + 0.12 : 1.6, sw = T.siren ? T.siren.w * 0.5 : 0.4, bx = this.x + fx * sz, bz = this.z + fz * sz; GlowFX.emit(bx + lx * (ph ? -sw : sw), this.y + sy, bz + lz * (ph ? -0.4 : 0.4), 0, 0, 0, 0.06, 2.6, 2.6, ph ? [1, 0.1, 0.1, 0.9] : [0.15, 0.3, 1, 0.9], ph ? [1, 0.1, 0.1, 0] : [0.15, 0.3, 1, 0], 0, 0); } }
@@ -6833,7 +6833,7 @@ async function loadMilModels() {
 Car.prototype.buildImported = function (colorHex) {
   const T = this.T, M = CarModels[T.model], root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
   this.paintMat = new THREE.MeshPhysicalMaterial({ color: this.paintCol, vertexColors: true, roughness: 0.3, metalness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.1, envMapIntensity: 0.95 });
-  this.paintMat.side = T.ds ? THREE.DoubleSide : THREE.FrontSide; this.tailMat = new THREE.MeshStandardMaterial({ color: 0x500000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.3 }); this.headMat = CarMat.head;
+  this.paintMat.side = T.ds ? THREE.DoubleSide : THREE.FrontSide; this.tailMat = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.4 }); this.headMat = CarMat.head;
   const grp = () => { const g = new THREE.Group(); body.add(g); return g; }, mk = (p, mat, g, cast) => { const m = new THREE.Mesh(p.geo || p, mat || p.mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
   this.mPaint = mk(M.paintGeo, this.paintMat, body, true); this.mSolid = M.solid.length ? grp() : null; if (this.mSolid) for (const p of M.solid) mk(p, null, this.mSolid, true); this.mGlass = grp(); this.mTrim = grp(); this.mLamp = grp(); this.mTail = grp();
   for (const p of M.glass) { const m = mk(p, null, this.mGlass, false); m.renderOrder = 2; } for (const p of M.trim) mk(p, null, this.mTrim, false); for (const p of M.head) mk(p, this.headMat, this.mLamp, false); for (const p of M.tail) mk(p, this.tailMat, this.mTail, false);
@@ -6844,7 +6844,7 @@ Car.prototype.buildImported = function (colorHex) {
   if (T.taxi && T.sign) { const sg = new THREE.Mesh(Car._signGeo || (Car._signGeo = new THREE.BoxGeometry(0.56, 0.17, 0.24)), CarMat.sign); sg.position.set(0, T.sign.y, T.sign.z); body.add(sg); this.signMesh = sg; }
   if (T.police && T.siren) { const sr = T.siren, bg = n => { const m = new THREE.Mesh(new THREE.BoxGeometry(sr.w, 0.07, 0.17), n); m.position.set(0, sr.y, sr.z); body.add(m); m.visible = false; return m; }; this.lbR = bg(CarMat.lightbarR); this.lbB = bg(CarMat.lightbarB); this.lbR.position.x = -sr.w * 0.5; this.lbB.position.x = sr.w * 0.5; const bs = new THREE.Mesh(new THREE.BoxGeometry(sr.w * 2 + 0.04, 0.045, 0.2), CarMat.trim); bs.position.set(0, sr.y - 0.035, sr.z); body.add(bs); }
   this.pool = new THREE.Mesh(CarGeo.pool2, CarMat.pool); this.pool.scale.set(Math.max(2.2, T.W * 1.4), 1, 15); this.pool.position.set(0, 0.06, T.L / 2 + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool);
-  if (T.glow) { root.updateMatrixWorld(true); const rc = new THREE.Raycaster(), V = THREE.Vector3, zF = T.L / 2; for (const [gx, gy, gw, gh] of T.glow) for (const sx of [-1, 1]) { const x = sx * gx; rc.set(root.localToWorld(new V(x, gy, zF + 3)), new V(0, 0, -1)); rc.far = 8; const h = rc.intersectObjects(body.children, true); const z = h.length ? root.worldToLocal(h[0].point.clone()).z : zF - 0.1; const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 18), this.headMat); m.scale.set(gw, gh, 1); m.position.set(x, gy, z + 0.02); this.mLamp.add(m); } } // real headlamps whose lens meshes do not light up: glow ellipse laid on the lens (position read off the model, depth by ray cast)
+  if (false && T.glow) { root.updateMatrixWorld(true); const rc = new THREE.Raycaster(), V = THREE.Vector3, zF = T.L / 2; for (const [gx, gy, gw, gh] of T.glow) for (const sx of [-1, 1]) { const x = sx * gx; rc.set(root.localToWorld(new V(x, gy, zF + 3)), new V(0, 0, -1)); rc.far = 8; const h = rc.intersectObjects(body.children, true); const z = h.length ? root.worldToLocal(h[0].point.clone()).z : zF - 0.1; const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 18), this.headMat); m.scale.set(gw, gh, 1); m.position.set(x, gy, z + 0.02); this.mLamp.add(m); } } // real headlamps whose lens meshes do not light up: glow ellipse laid on the lens (position read off the model, depth by ray cast)
   scene.add(root);
 };
 
@@ -6924,7 +6924,7 @@ async function loadBikeModels() {
 }
 Car.prototype.buildBike = function () {
   const T = this.T, BM = BikeModels[T.key], S = BIKE_SPECS[T.key], root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
-  this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff }); this.tailMat = new THREE.MeshStandardMaterial({ color: 0x500000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.3 }); this.headMat = CarMat.head;
+  this.paintMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff }); this.tailMat = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1010, emissiveIntensity: 0.5, roughness: 0.4 }); this.headMat = CarMat.head;
   const grp = p => { const g = new THREE.Group(); (p || body).add(g); return g; };
   this.mPaint = new THREE.Mesh(new THREE.BufferGeometry(), this.paintMat); this.mPaint.visible = false; body.add(this.mPaint);
   this.mSolid = grp(); this.mGlass = grp(); this.mTrim = grp(); this.mLamp = grp(); this.mTail = grp();
@@ -6945,8 +6945,8 @@ Car.prototype.buildBike = function () {
   // lamps sit flush on the model's real lenses: x / y / size come from BIKE_SPECS.lamps / .tails (read off front and rear views of the model), z is found by casting a ray at the body so the glow lies on the surface instead of floating
   { root.updateMatrixWorld(true); const rc = new THREE.Raycaster(), V = THREE.Vector3, hitZ = (x, y, dir, fb) => { rc.set(root.localToWorld(new V(x, y, dir * 3)), new V(0, 0, -dir)); rc.far = 6; const h = rc.intersectObjects(body.children, true); if (!h.length) return fb; const z = root.worldToLocal(h[0].point.clone()).z; return Math.abs(z - fb) < 0.3 ? z : fb; };
     const LS = S.lamps || [[S.lamp[0], S.lamp[1], 0.08, 0.08]], TS = S.tails || [[S.tail[0], S.tail[1], 0.2, 0.06]]; let zf = -9;
-    for (const [x, y, w, h] of LS) { const z = hitZ(x, y, 1, S.lamp[2]); zf = Math.max(zf, z); const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 18), this.headMat); m.scale.set(w, h, 1); m.position.set(x, y, z + 0.006); this.mLamp.add(m); }
-    for (const [x, y, w, h] of TS) { const z = hitZ(x, y, -1, S.tail[2]); const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.tailMat); m.rotation.y = Math.PI; m.scale.set(w, h, 1); m.position.set(x, y, z - 0.006); this.mTail.add(m); }
+    for (const [x, y, w, h] of LS) { const z = hitZ(x, y, 1, S.lamp[2]); zf = Math.max(zf, z); const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 18), this.headMat); m.scale.set(w, h, 1); m.position.set(x, y, z + 0.006); /* glow blob removed: only the light pool remains */ }
+    for (const [x, y, w, h] of TS) { const z = hitZ(x, y, -1, S.tail[2]); const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.tailMat); m.rotation.y = Math.PI; m.scale.set(w, h, 1); m.position.set(x, y, z - 0.006); /* glow blob removed */ }
     const twin = LS.length > 1; this.pool = new THREE.Mesh(twin ? CarGeo.twin(Math.max(1.0, Math.abs(LS[0][0]) * 6), 1.1) : CarGeo.pool, CarMat.pool); this.pool.scale.set(twin ? 1 : 3.2, 1, 14); this.pool.position.set(0, 0.06, zf + 7); this.pool.renderOrder = 5; this.pool.visible = false; root.add(this.pool); this.poolZ = zf; }
   scene.add(root);
 };
@@ -7148,7 +7148,7 @@ Car.prototype.applyTune = function (m) {
 
 // headlights on / off: swap the lamp meshes between the shared dim and bright materials (a custom-colour car just changes its own emissive)
 Car.prototype.setLamp = function (on) {
-  if (this.headCustom) this.headMat.emissiveIntensity = on ? 1.2 : 0.35; else this.headMat = on ? CarMat.headOn : CarMat.head;
+  if (this.headCustom) this.headMat.emissiveIntensity = on ? 0.7 : 0.3; else this.headMat = on ? CarMat.headOn : CarMat.head;
   const hm = this.headMat, set = o => { if (o.isMesh) o.material = hm; }; if (this.mLamp) { if (this.mLamp.isMesh) set(this.mLamp); else this.mLamp.traverse(set); }
 };
 // ---- look: paint finish, bike tint, window tint, headlight colour, underglow
