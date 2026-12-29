@@ -6349,7 +6349,7 @@ class Car {
   constructor(typeKey, colorHex, x, z, h) {
     if (CarTypes[typeKey] && CarTypes[typeKey].model && !CarTypes[typeKey].mil && !CarTypes[typeKey].police && !CarTypes[typeKey].lp && !Car.forceModel && Cars.reduce((n, c) => n + (c.T.model && !c.T.mil && !c.T.police && !c.T.lp && !c.dead ? 1 : 0), 0) >= 5) typeKey = CarTypes[typeKey].base || 'sports';
     if (typeKey === 'police' && CarTypes.spano && Math.random() < 0.5 && Cars.reduce((n, c) => n + (c.key === 'spano' && !c.dead ? 1 : 0), 0) < 4) typeKey = 'spano';
-    ensureCarMats(); let T = CarTypes[typeKey]; if (T.variants) T = CarTypes[packVariant(T, colorHex)]; this.T = T; this.key = typeKey; this.geo = T.model ? { paint: CarModels[T.model].paintGeo } : carGeometry(T);
+    ensureCarMats(); let T = CarTypes[typeKey]; if (T.variants) T = CarTypes[packVariant(T, colorHex)]; this.T = T; this.key = typeKey; this.geo = T.model ? { paint: CarModels[T.model].paintGeo } : T.plane ? {} : carGeometry(T);
     this.x = x; this.z = z; this.h = h; this.y = groundY(x, z); this.vy = 0; this.u = 0; this.v = 0; this.r = 0; this.vx = 0; this.vz = 0; this.ax = 0; this.ay = 0;
     this.delta = 0; this.steerIn = 0; this.throttle = 0; this.brake = 0; this.hand = false; this.horn = false;
     this.gear = 0; this.rpm = T.idle; this.sRpm = T.idle; this.shift = 0; this.reverse = false;
@@ -6372,6 +6372,7 @@ class Car {
     for (const m of this.sigM.l) if (m.visible !== vl) m.visible = vl; for (const m of this.sigM.r) if (m.visible !== vr) m.visible = vr;
   }
   buildMesh(colorHex) {
+    if (this.T.plane) return this.buildAir();
     if (this.T.bike) return this.buildBike();
     if (this.T.model) return this.buildImported(colorHex);
     const T = this.T, g = this.geo, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
@@ -6566,7 +6567,7 @@ class Car {
   }
   damage(amount, lx = 0, lz = 0) {
     if (this.dead || amount <= 0 || this.invulnerable || this.net || (Game.god && this.mode === 'player')) return; amount *= this.T.armor || 1; // (other players' cars are damaged by their owner) this.health = Math.max(0, this.health - amount);
-    if (amount > 3 && this.geo && !this.T.mil && !this.T.tex) this.dentAt(lx, lz, clamp(amount / 40, 0.05, 0.4));
+    if (amount > 3 && this.geo && !this.T.mil && !this.T.tex && !this.T.plane) this.dentAt(lx, lz, clamp(amount / 40, 0.05, 0.4));
     if (this.health <= 0) this.explode();
   }
   dentAt(lx, lz, amt) {
@@ -6637,6 +6638,7 @@ Car.prototype.axPrev = 0; Car.prototype.ayPrev = 0;
 let Camera_shake = null;
 // simple fixed-step stepping of one car including static collisions
 function stepCar(car, dt) {
+  if (car.T.plane) { Air.step(car, dt); return; }
   const SUB = 1 / 120; car.acc = (car.acc || 0) + dt; let n = 0;
   while (car.acc >= SUB && n < 8) { car.step(SUB); car.collideStatic(SUB); car.acc -= SUB; n++; }
   if (car.acc > SUB * 8) car.acc = 0; car.collisionCool = Math.max(0, car.collisionCool - dt);
@@ -6833,6 +6835,7 @@ async function loadMilModels() {
       } catch (e) { console.warn('mil model failed', key, e); }
     }
   } catch (e) { console.warn('mil models failed', e); }
+  try { Air.initType(); } catch (e) { console.warn('aircraft type failed', e); }
 }
 Car.prototype.buildImported = function (colorHex) {
   const T = this.T, M = CarModels[T.model], root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
@@ -8286,7 +8289,7 @@ class Player extends Actor {
     if (forced) { H.launch(c.vx * 0.5, 3, c.vz * 0.5); }
   }
   // ---- riding as a passenger in another online player's car (the server picks the seat; the car itself is the interpolated network copy)
-  nearestRide(r = 3.4) { if (!Net.online || this.ride) return null; let best = null, bd = r; for (const c of Cars) { if (!c.net || c.mode !== 'remote' || c.wreck || c.dead || Math.abs(c.y - this.y) >= 2.5) continue; const rp = Net.players.get(c.netOwner); if (!rp || rp.rcar !== c) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)); if (d < bd) { bd = d; best = c; } } return best; }
+  nearestRide(r = 3.4) { if (!Net.online || this.ride) return null; let best = null, bd = r; for (const c of Cars) { if (!c.net || c.mode !== 'remote' || c.T.plane || c.wreck || c.dead || Math.abs(c.y - this.y) >= 2.5) continue; const rp = Net.players.get(c.netOwner); if (!rp || rp.rcar !== c) continue; const dx = this.x - c.x, dz = this.z - c.z, ch = Math.cos(c.h), sh = Math.sin(c.h), lx = dx * ch - dz * sh, lz = dx * sh + dz * ch, hl = (c.T.L || 4.4) / 2, hw = Math.min(c.T.W || 1.9, 2.6) / 2, d = Math.hypot(Math.max(0, Math.abs(lx) - hw), Math.max(0, Math.abs(lz) - hl)); if (d < bd) { bd = d; best = c; } } return best; }
   startRide(car, seat, name) { const H = this.human; this.ride = car; this.rideSeat = seat; this.rideName = name; this.crouching = false; const bk = !!car.T.bike; H.hidden = !bk; H.group.visible = bk; H.sitTarget = 1; H.driving = true; H.aimTarget = 0; Cam.idle = 99; Game.vehicleName = car.T.name; Game.notify('นั่งรถของ ' + name + ' — กด F เพื่อลง', 'info'); Sound.doorClose(); this.rideControl(0); }
   rideControl(dt) {
     const c = this.ride, H = this.human; if (!c) return;
@@ -8310,7 +8313,7 @@ class Player extends Actor {
     if (Game.over) { H.speed = 0; if (this.car) { } return; }
     this.hitFlash = Math.max(0, this.hitFlash - dt * 1.5);
     if (this.reloading > 0) { this.reloading -= dt; if (this.reloading <= 0) { const w = this.weapons[this.cur], d = WeaponDefs[this.cur], need = d.mag - w.mag, take = Math.min(need, w.reserve); w.mag += take; w.reserve -= take; this.reloading = 0; } }
-    if (Input.hit('KeyF') || (Input.hit('KeyE') && !RP.zone) || Input.hit('PadY')) { if (this.ride) { if (this.ride.speed < 9) this.leaveRide(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else if (this.car) { if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); else { const rc = this.nearestRide(); if (rc) Net.boardCar(rc); } } }
+    if (Input.hit('KeyF') || (Input.hit('KeyE') && !RP.zone) || Input.hit('PadY')) { if (this.ride) { if (this.ride.speed < 9) this.leaveRide(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else if (this.car) { if (this.car.T.plane && !this.car.onGround) Game.notify('ออกจากเครื่องบินตอนบินไม่ได้ — ลงจอดก่อน', 'info'); else if (this.car.speed < 14) this.leaveCar(false); else { Game.notify('SLOW DOWN FIRST', 'info'); } } else { const c = this.nearestCar(); if (c) this.enterCar(c); else { const rc = this.nearestRide(); if (rc) Net.boardCar(rc); } } }
     if (this.ride) this.rideControl(dt); else if (this.car) this.driveControl(dt); else this.footControl(dt);
     if (Input.hit('KeyV') || Input.hit('PadBack')) { if (this.car) Cam.view = (Cam.view + 1) % 3; }
     const lb = (Input.keys['KeyQ'] || Input.keys['PadLB']);
@@ -8377,6 +8380,7 @@ class Player extends Actor {
     for (const a of Actors) if (a.kind === 'cop' && a.alive && Math.hypot(a.x - this.x, a.z - this.z) < 45) Wanted.add(0.4, this.x, this.z);
   }
   driveControl(dt) {
+    if (this.car.T.plane) { Air.control(this.car, dt); return; }
     const c = this.car, H = this.human, pd = Input.padNow || {}; let st = (Input.down('KeyA') ? 1 : 0) - (Input.down('KeyD') ? 1 : 0); if (pd.lx) st = -pd.lx; // A = left turn = +steer (h increases to the left)
     c.steerIn = damp(c.steerIn, clamp(st, -1, 1), Input.down('KeyA') || Input.down('KeyD') ? 7 : 11, dt);
     const bikeK = !!c.T.bike; // on a motorbike the arrows are ↑ tuck / ↓ wheelie, W/S are throttle/brake
@@ -8413,7 +8417,8 @@ function updateCamera(dt) {
   const tgt = Cam.tgt, wantFov0 = 62; let dist, up, shoulder = 0, fovT = 62, pitchBias = 0;
   if (c && !P.alive === false) {
     const sp = c.speed, vh = sp > 7 ? Math.atan2(c.vx, c.vz) : c.h; const follow = (Cam.view === 2) ? 0 : 1;
-    if (Cam.view !== 2) {
+    if (c.T.plane) { const S = { dist: 0, up: 3, fovT: 64 }; Air.cam(c, dt, S); dist = S.dist; up = S.up; fovT = S.fovT; }
+    else if (Cam.view !== 2) {
       let target = c.u < -2 ? c.h : (sp > 8 ? c.h + angDiff(c.h, vh) * 0.65 : c.h);
       if (Cam.idle > (pd.rx || pd.ry ? 0.4 : 1.6)) { Cam.yaw += angDiff(Cam.yaw, target) * (1 - Math.exp(-dt * (1.8 + sp * 0.04))); Cam.pitch = damp(Cam.pitch, 0.19 + (Cam.view === 1 ? 0.06 : 0) - Math.min(0.06, sp * 0.002), 1.5, dt); }
       dist = (Cam.view === 1 ? 9.5 : 6.3) + sp * 0.022 + (c.T.L - 4.7) * 0.5; up = 1.35 + (Cam.view === 1 ? 0.7 : 0); fovT = 64 + Math.min(26, sp * 0.62) + (c.nitro ? 8 : 0);
@@ -8447,7 +8452,7 @@ function updateCamera(dt) {
   else { // look at the target point (+ shoulder offset) so crosshair is centred
     const rx = -Math.cos(Cam.yaw), rz = Math.sin(Cam.yaw); lx = tgt.x + rx * shoulder - Math.sin(Cam.yaw) * 0 + Math.sin(Cam.yaw) * (Cam.aimBlend * 8 * cp); ly = tgt.y - Math.sin(Cam.pitch) * (Cam.aimBlend * 8); lz = tgt.z + rz * shoulder + Math.cos(Cam.yaw) * (Cam.aimBlend * 8 * cp); if (!(P.wantAim)) { lx = tgt.x; ly = tgt.y; lz = tgt.z; }
   }
-  camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); if (c) { camera.rotateZ(-c.roll * 0.3 * (Cam.view === 2 ? 1 : 0.5)); }
+  camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz); if (c) { camera.rotateZ(-c.roll * (c.T.plane ? (Cam.view === 2 ? 1 : 0.5) : 0.3 * (Cam.view === 2 ? 1 : 0.5))); }
   camera.updateMatrixWorld(true);
 }
 // ---------------------------------------------------------------- world markers (beacons)
@@ -10359,15 +10364,15 @@ const AdminUI = {
   spawnEnter: true, spawned: [],
   spawnGroups() {
     const keys = Object.keys(CarTypes).filter(k => k.indexOf(':') < 0), MIL = k => CarTypes[k].mil || MIL_KEYS.indexOf(k) >= 0, GEN = ['sedan', 'sports', 'muscle', 'suv', 'van', 'taxi', 'police'];
-    const mil = keys.filter(MIL), lp = keys.filter(k => k.indexOf('pk_') === 0), gen = GEN.filter(k => CarTypes[k]), real = keys.filter(k => !MIL(k) && k.indexOf('pk_') !== 0 && GEN.indexOf(k) < 0);
-    return [['🚗 รถทั่วไป (ใช้โมเดลโลว์โพลีสุ่มตามสี)', gen], ['🏎 รถโมเดลจริง', real], ['🧊 โมเดลโลว์โพลี (เลือกรุ่นเอง)', lp], ['🪖 รถทหาร', mil]].filter(g => g[1].length);
+    const mil = keys.filter(MIL), lp = keys.filter(k => k.indexOf('pk_') === 0), gen = GEN.filter(k => CarTypes[k]), real = keys.filter(k => !MIL(k) && !CarTypes[k].plane && k.indexOf('pk_') !== 0 && GEN.indexOf(k) < 0);
+    return [['🚗 รถทั่วไป (ใช้โมเดลโลว์โพลีสุ่มตามสี)', gen], ['🏎 รถโมเดลจริง', real], ['🧊 โมเดลโลว์โพลี (เลือกรุ่นเอง)', lp], ['🪖 รถทหาร', mil], ['✈ เครื่องบิน (l39 = บนพื้น · l39air = กลางอากาศ)', CarTypes.l39 ? ['l39', 'l39air'] : []]].filter(g => g[1].length);
   },
   tabSpawn(Bd) {
     const note = hx('div', 'admCard', '<h4>🚗 เสกรถ</h4><p class="admNote">กดรุ่นที่ต้องการ — รถจะโผล่ข้างหน้าตัวละครของแอดมิน (ข้ามโควตารถโมเดลหนัก) · พิมพ์ในแชตก็ได้: <b>/spawn รุ่น</b> เช่น /spawn ratel · รถที่เสกอยู่ได้สูงสุด 12 คัน (คันเก่าสุดที่ไม่มีคนขับจะหายไปเอง)</p><div class="admRow"><label class="admChk"><input type="checkbox" id="spEnter"' + (this.spawnEnter ? ' checked' : '') + '> เข้านั่งในรถทันที</label><button class="danger" id="spClear">🧹 ลบรถที่เสกไว้ (ที่ไม่มีคนขับ)</button><span class="admHint" id="spCount"></span></div>');
     Bd.appendChild(note); const chk = note.querySelector('#spEnter'); chk.onchange = () => { this.spawnEnter = chk.checked; Sound.click(); }; note.querySelector('#spClear').onclick = () => { Sound.click(); this.clearSpawned(); };
     for (const [title, ks] of this.spawnGroups()) {
       const c = hx('div', 'admCard', '<h4>' + title + '</h4><div class="admRow q"></div>'), row = c.querySelector('.q');
-      for (const k of ks) { const T = CarTypes[k], b = hx('button', '', escH(T.name) + '<small style="opacity:.6;display:block;font-size:10px">' + escH(k) + '</small>'); b.onclick = () => { Sound.click(); this.cmd('/spawn ' + k); }; row.appendChild(b); }
+      for (const k of ks) { const T = k === 'l39air' ? { name: 'L-39 (กลางอากาศ)' } : CarTypes[k], b = hx('button', '', escH(T.name) + '<small style="opacity:.6;display:block;font-size:10px">' + escH(k) + '</small>'); b.onclick = () => { Sound.click(); this.cmd('/spawn ' + k); }; row.appendChild(b); }
       Bd.appendChild(c);
     }
     Bd.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => e.stopPropagation())); this.spawnCount();
@@ -10378,9 +10383,16 @@ const AdminUI = {
     this.spawned = this.spawned.filter(c => Cars.includes(c) && !c.dead); this.say('ลบรถที่เสกไว้ ' + n + ' คัน'); this.spawnCount();
   },
   onSpawn(m) { // {t:'spawn', k} — only ever sent by the server to an admin
-    if (!Net.admin) return; const key = String(m && m.k || '').toLowerCase(), T = key.indexOf(':') < 0 && CarTypes[key], P = Game.player;
+    if (!Net.admin) return; let key = String(m && m.k || '').toLowerCase(); const wantAir = key === 'l39air'; if (wantAir) key = 'l39'; const T = key.indexOf(':') < 0 && CarTypes[key], P = Game.player;
     if (!T) { Game.notify('ไม่รู้จักรถรุ่น "' + key + '" — ดูรายชื่อในแท็บ 🚗 เสกรถ', 'info'); this.say('ไม่รู้จักรถรุ่น "' + key + '"'); return; }
     if (!P || !P.alive || Game.state !== 'play') return;
+    if (T.plane) { // aircraft: a clear patch of ground (wings need ~12 m) or, failing that / on request, a cruise start in the air
+      if (P.car) { Game.notify('ลงจากรถก่อนเสกเครื่องบิน', 'info'); this.say('ลงจากรถก่อน'); return; }
+      const h0 = P.h || 0; let px = null; if (!wantAir) for (let k = 0; k < 30 && !px; k++) { const d = 9 + (k >> 3) * 6, a = h0 + ((k & 7) - 3.5) * 0.6, x = P.x + Math.sin(a) * d, z = P.z + Math.cos(a) * d; if (RP.spotFree(x, z, 8.5)) px = [x, z]; }
+      const air = wantAir || !px, car = Air.create(px ? px[0] : P.x, px ? px[1] : P.z, h0, air); car.adminSpawn = true; this.spawned.push(car); Sound.doorOpen();
+      Game.notify('✈ เสก ' + T.name + (air ? ' (กลางอากาศ)' : ''), 'info'); this.say('เสก ' + T.name + (air ? ' กลางอากาศ' : '') + ' แล้ว' + (!wantAir && air ? ' (ไม่มีที่โล่งพอบนพื้น)' : '')); this.spawnCount();
+      if (air || this.spawnEnter) { P.enterCar(car); RPUI.hide(); } return;
+    }
     const ref = P.car || P, h = ref.h || 0, L = T.L || 4.8, W = T.W || 2, r = Math.max(3.2, Math.hypot(L, W) / 2 + 0.9); let pos = null;
     for (let k = 0; k < 40 && !pos; k++) { const d = L / 2 + 3.5 + (k >> 3) * (L * 0.5 + 2), a = h + ((k & 7) - 3.5) * 0.55, x = ref.x + Math.sin(a) * d, z = ref.z + Math.cos(a) * d; if (RP.spotFree(x, z, r)) pos = [x, z]; }
     if (!pos) { Game.notify('หาที่โล่งพอสำหรับ ' + T.name + ' ไม่ได้ — ลองไปที่โล่งกว่านี้', 'info'); this.say('ไม่มีที่โล่งพอ'); return; }
@@ -11707,6 +11719,200 @@ const Drag = {
     if (tr > 70 || Math.abs(c.x - D.xc) > D.hw + 4 || c.z > D.z1 + 4) this.finish('หมดเวลา / ออกนอกลู่ — จบการวิ่ง', false);
   }
 };
+// ---- 07p_air.js
+// ================================================================
+//  AIR — a drivable aircraft: the L-39 Albatros (the jet that used to sit on the military-base apron as scenery).
+//  It is an ordinary Car object (so enter / leave, admin spawn, online sync, wreck and damage all reuse the car code) whose type has T.plane = true:
+//  stepCar() hands it to Air.step() instead of the road-car physics, and the camera / controls / audio / HUD have plane branches.
+//  Flight model = arcade: a velocity vector that is pulled toward the nose by "lift" (weaker below the stall speed), thrust along the nose, quadratic drag,
+//  gravity; banking turns the heading (coordinated turn) and pitch is limited to +-75 deg (no loops).  Admin-only: /spawn l39 (on the ground) · /spawn l39air (in the air).
+//  Keys:  ↑/↓ throttle · W/S nose down/up · A/D bank (steer on the ground) · Z/X rudder · Space brake / airbrake · V camera · F leave (only parked on the ground)
+// ================================================================
+const AIR = { Vs: 38, TA: 4.6, Vmax: 108, PIV: 1.3, rot: 30, kAl: 2.3, ceil: 1700, lim: 2900 };
+AIR.kd = AIR.TA / (AIR.Vmax * AIR.Vmax);
+const Air = {
+  hud: null, hudT: 0, hint: 0, au: null,
+  // registers the car type once the L-39 scene graph is loaded (called from loadMilModels)
+  initType() {
+    const M = typeof MilModels !== 'undefined' && MilModels.l39; if (!M || CarTypes.l39 || !CarTypes.suv) return;
+    const T = Object.assign({}, CarTypes.suv); delete T.variants;
+    Object.assign(T, { key: 'l39', name: 'L-39 Albatros', plane: true, model: undefined, lp: false, mil: false, police: false, taxi: false, bike: false, mass: 4700, armor: 0.55, redline: 1000, idle: 0, L: M.meta.size[2], W: M.meta.size[0], R: 0.45, wb: 4.2, colors: [0xffffff],
+      seat: { x: 0, y: 1.5, z: 2.2 }, eye: { x: 0, y: 2.55, z: 2.75 }, cab: { zA: 0.6, zB: 0, zC: -0.8, zD: -1.3, yb: 2, yr: 3, hwb: 0.8, hwr: 0.6 } });
+    T.a = T.b = T.wb / 2; T.Iz = T.mass * (T.L * T.L + T.W * T.W) / 12; T.track = 2.6; T.ww = 0.3; CarTypes.l39 = T;
+  },
+  ok() { return !!CarTypes.l39 && typeof MilModels !== 'undefined' && !!MilModels.l39; },
+  // put a fresh aircraft in the world (on the ground at x,z or airborne); used by the admin spawn command
+  create(x, z, h, airborne) {
+    const prev = Car.forceModel; Car.forceModel = true; let c; try { c = new Car('l39', 0xffffff, x, z, h); } finally { Car.forceModel = prev; }
+    c.mode = 'parked'; c.hand = true; c.engineOn = false; c.keep = true; c.vx = c.vy = c.vz = 0; c.pitch = 0; c.roll = 0; c.q = 0; c.rp = 0; c.thr = 0; c.eng = 0; c.onGround = true; c.pIn = c.rIn = c.yIn = c.brkIn = 0;
+    if (airborne) { const sp = 78; c.y = groundY(x, z) + 240; c.vx = Math.sin(h) * sp; c.vz = Math.cos(h) * sp; c.thr = c.eng = 0.55; c.onGround = false; c.pitch = 0.05; c.speed = sp; }
+    c.sync(); return c;
+  },
+  // ------------------------------------------------------------------ pilot input (called instead of the road-car driveControl)
+  control(c, dt) {
+    const P = Game.player, H = P.human, pd = Input.padNow || {};
+    c.engineOn = !c.dead; c.mode = 'player';
+    if (c.thr === undefined) { c.thr = 0; c.eng = 0; c.q = 0; c.rp = 0; c.pIn = c.rIn = c.yIn = c.brkIn = 0; }
+    const up = Input.down('ArrowUp') ? 1 : 0, dn = Input.down('ArrowDown') ? 1 : 0;
+    c.thr = clamp(c.thr + ((up - dn) * 0.5 + ((pd.rt || 0) - (pd.lt || 0)) * 0.6) * dt, 0, 1);
+    let pi = (Input.down('KeyS') ? 1 : 0) - (Input.down('KeyW') ? 1 : 0); if (pd.ly) pi = clamp(pi + pd.ly, -1, 1);
+    let ri = (Input.down('KeyD') ? 1 : 0) - (Input.down('KeyA') ? 1 : 0); if (pd.lx) ri = clamp(ri + pd.lx, -1, 1);
+    const yi = (Input.down('KeyX') ? 1 : 0) - (Input.down('KeyZ') ? 1 : 0);
+    c.pIn = damp(c.pIn, pi, pi ? 9 : 14, dt); c.rIn = damp(c.rIn, ri, ri ? 8 : 12, dt); c.yIn = damp(c.yIn, yi, 8, dt); c.brkIn = (Input.down('Space') || pd.b) ? 1 : 0;
+    c.steerIn = -c.rIn; c.throttle = c.thr; c.brake = c.brkIn; c.hand = false; // (steerIn: +left, like the road cars — A = left = +steer)
+    if (Input.hit('KeyL')) { c.forceLights = !c.forceLights; Sound.click(); }
+    // seat the pilot (hidden inside the cockpit)
+    const seat = c.T.seat, sx = Math.cos(c.h) * seat.x, sz = -Math.sin(c.h) * seat.x, fx = Math.sin(c.h) * seat.z, fz = Math.cos(c.h) * seat.z; P.h = c.h; H.driving = true; H.x = c.x + sx + fx; H.z = c.z + sz + fz; H.y = c.y + seat.y; H.speed = 0; H.localMz = 0; H.sitTarget = 1; H.grounded = true; H.hidden = true; H.group.visible = false; H.steerVis = 0;
+    this.hint = Math.max(0, this.hint - dt); Game.prompt = c.onGround && c.speed < 14 && !this.hint ? 'กด F เพื่อลงจากเครื่อง' : null;
+  },
+  // ------------------------------------------------------------------ flight physics
+  step(c, dt) {
+    if (c.wreck) { c.stepWreck(dt); return; }
+    const t = Math.min(dt, 0.1), n = Math.max(1, Math.ceil(t / (1 / 60))), h = t / n; for (let i = 0; i < n && !c.wreck; i++) this.sub(c, h);
+    c.collisionCool = Math.max(0, (c.collisionCool || 0) - dt);
+  },
+  hurt(c, amt) { // (Car.damage() is bypassed on purpose: the aircraft keeps its own health bookkeeping; admins in god mode are immortal)
+    if (c.dead || c.net || c.invulnerable || (Game.god && c.mode === 'player')) return; c.health = Math.max(0, c.health - amt * (c.T.armor || 1)); if (c.health <= 0) c.explode();
+  },
+  terrain(x, z) { // ground height + a rough surface normal
+    const y = groundY(x, z), e = 2.5, dx = groundY(x + e, z) - groundY(x - e, z), dz = groundY(x, z + e) - groundY(x, z - e), l = Math.hypot(dx / (2 * e), 1, dz / (2 * e));
+    return { y, nx: -dx / (2 * e) / l, ny: 1 / l, nz: -dz / (2 * e) / l };
+  },
+  sub(c, dt) {
+    const G = 9.81, driven = c.mode === 'player' && c.driver; if (c.thr === undefined) { c.thr = 0; c.eng = 0; c.q = 0; c.rp = 0; c.pIn = c.rIn = c.yIn = c.brkIn = 0; c.onGround = true; }
+    const thrIn = driven ? c.thr : 0, pIn = driven ? c.pIn : 0, rIn = driven ? c.rIn : 0, yIn = driven ? c.yIn : 0, brk = driven ? c.brkIn : 1;
+    let vx = c.vx, vy = c.vy, vz = c.vz; const spd = Math.hypot(vx, vy, vz);
+    const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), sh = Math.sin(c.h), ch = Math.cos(c.h), nx = sh * cp, ny = sp, nz = ch * cp, fwd = vx * nx + vy * ny + vz * nz;
+    const bank0 = 0.3 + 0.7 * Math.max(0, Math.cos(c.roll)), flying = !c.onGround, Lf = fwd > 0 ? Math.min(1.35, (fwd / AIR.Vs) * (fwd / AIR.Vs)) : 0, auth = clamp((fwd - 10) / (AIR.Vs * 0.8), 0, 1);
+    // engine spool + thrust
+    const alive = c.engineOn && !c.dead && c.health > 0, tgt = alive ? thrIn * (c.y > AIR.ceil ? 0.2 : 1) : 0; c.eng += (tgt - c.eng) * (1 - Math.exp(-dt * 1.4));
+    const thrust = AIR.TA * c.eng + (alive ? 0.25 : 0);
+    // pitch (stick) + trim: hands off, the nose settles at flight-path + the angle of attack this speed needs
+    const qT = pIn * 0.72 * (0.3 + 0.7 * auth); c.q += (qT - c.q) * (1 - Math.exp(-dt * 5));
+    c.pitch += c.q * dt;
+    if (flying) {
+      if (fwd < AIR.Vs * 0.9) c.pitch -= (1 - Math.max(0, fwd) / (AIR.Vs * 0.9)) * 0.7 * dt; // stall: the nose drops
+      else if (Math.abs(pIn) < 0.05 && spd > 20) { const fp = Math.atan2(vy, Math.hypot(vx, vz)), aoa = Math.min(0.5, G * Math.cos(fp) / (AIR.kAl * Math.max(0.2, Lf) * bank0 * spd)); c.pitch += (fp + aoa - c.pitch) * (1 - Math.exp(-dt * 0.6)) * auth; }
+    } else {
+      if (pIn < 0.1 || fwd < AIR.rot) c.pitch -= c.pitch * Math.min(1, dt * (fwd < AIR.rot ? 3 : 0.9)); // nose wheel settles
+      if (c.pitch < 0) c.pitch = 0;
+    }
+    c.pitch = clamp(c.pitch, -1.3, 1.3);
+    // roll (ailerons), self-levelling when the stick is centred
+    c.rp += (rIn * 2.1 * (0.3 + 0.7 * auth) - c.rp) * (1 - Math.exp(-dt * 6)); c.roll += c.rp * dt;
+    if (flying) { if (Math.abs(rIn) < 0.05) c.roll -= c.roll * Math.min(1, dt * 0.75); } else c.roll -= c.roll * Math.min(1, dt * 6);
+    c.roll = clamp(c.roll, -1.15, 1.15);
+    // coordinated turn: the heading follows the bank (right bank = roll > 0 = heading decreases)
+    if (flying) {
+      const dh = -(G * Math.tan(clamp(c.roll, -1.3, 1.3)) / Math.max(fwd, 28)) * clamp(auth * 1.4, 0, 1) * dt - yIn * 0.38 * auth * dt;
+      c.h += dh; const cs = Math.cos(dh), sn = Math.sin(dh), ox = vx, oz = vz; vx = ox * cs + oz * sn; vz = -ox * sn + oz * cs; // the airflow turns with the nose
+    }
+    // forces
+    const bank = 0.3 + 0.7 * Math.max(0, Math.cos(c.roll)), kd = AIR.kd * (1 + (flying ? 2.2 : 0.4) * brk);
+    const cosA = spd > 1 ? clamp(fwd / spd, -1, 1) : 1, ind = 1 - cosA * cosA; // induced drag: flying crabwise / at a high angle of attack costs speed
+    const dr = kd * spd * (1 + 5 * ind);
+    vx += (nx * thrust - vx * dr) * dt; vy += (ny * thrust - vy * dr - G) * dt; vz += (nz * thrust - vz * dr) * dt;
+    if (spd > 1) { const m = Math.hypot(vx, vy, vz), k = 1 - Math.exp(-AIR.kAl * Lf * bank * dt); vx += (nx * m - vx) * k; vy += (ny * m - vy) * k; vz += (nz * m - vz) * k; } // lift pulls the flight path toward the nose
+    // move
+    c.x += vx * dt; c.y += vy * dt; c.z += vz * dt;
+    if (Math.abs(c.x) > AIR.lim) { c.x = clamp(c.x, -AIR.lim, AIR.lim); vx = 0; } if (Math.abs(c.z) > AIR.lim) { c.z = clamp(c.z, -AIR.lim, AIR.lim); vz = 0; }
+    // ---- ground / water / mountains
+    const T = this.terrain(c.x, c.z), wasGround = c.onGround; let contact = false;
+    if (T.y < -0.3) { if (c.y < 0.15) { this.hurt(c, 999); c.vx = vx; c.vy = vy; c.vz = vz; if (c.health <= 0 || c.dead) return; c.y = 0.15; vy = Math.max(vy, 0); } } // the sea: not a runway
+    else if (c.y <= T.y + 0.02) {
+      contact = true; const vn = vx * T.nx + vy * T.ny + vz * T.nz, hit = -vn, sp2 = Math.hypot(vx, vy, vz);
+      if (!wasGround && hit > 3 && c.collisionCool <= 0) { // touchdown
+        const nose = c.pitch < -0.14 && sp2 > 28, wing = Math.abs(c.roll) > 0.55 && sp2 > 22;
+        if (hit > 17 || T.ny < 0.8 && sp2 > 26 || nose || wing) { c.vx = vx; c.vy = vy; c.vz = vz; this.hurt(c, 999); if (c.dead) return; }
+        else if (hit > 7) { this.hurt(c, (hit - 7) * 9); c.collisionCool = 0.5; Sound.thump(c.x, c.z); Cam.shake = Math.max(Cam.shake, 0.4); }
+        else if (hit > 3) { Sound.thump(c.x, c.z); }
+      }
+      c.y = T.y; if (vn < 0) { vx -= vn * T.nx; vy -= vn * T.ny; vz -= vn * T.nz; }
+      // wheels: no sideways slip, rolling resistance, brakes, nose-wheel steering
+      const fx = Math.sin(c.h), fz = Math.cos(c.h); let u = vx * fx + vz * fz, w = vx * ch + vz * -sh; w *= Math.exp(-dt * 7);
+      const dec = (0.03 * G + brk * 0.5 * G) * dt; if (u > 0) u = Math.max(0, u - dec); else u = Math.min(0, u + dec);
+      const st = clamp((driven ? c.steerIn : 0) - yIn, -1, 1); c.h += st * 0.62 * clamp(Math.abs(u) / 5, 0, 1) / (1 + Math.abs(u) / 22) * Math.sign(u || 1) * dt;
+      vx = fx * u + ch * w; vz = fz * u - sh * w;
+    }
+    c.onGround = contact || c.y <= T.y + 0.05;
+    // ---- buildings, poles, trees (fuselage + wing envelope as one circle)
+    if (c.y < 140) {
+      const R = 2.9, top = c.y + 2.6; let crash = false, px = 0, pz = 0, hit = false;
+      Colliders.query(c.x, c.z, R + 3, o => {
+        if (o.dead || o.h <= c.y + 0.25 || (o.tag === 'wall' && false)) return; let nx2, nz2, pen;
+        if (o.t === 0) { const qx = clamp(c.x, o.minX, o.maxX), qz = clamp(c.z, o.minZ, o.maxZ); let ddx = c.x - qx, ddz = c.z - qz, d = Math.hypot(ddx, ddz); if (d >= R) return; if (d < 1e-4) { ddx = c.x - (o.minX + o.maxX) / 2; ddz = c.z - (o.minZ + o.maxZ) / 2; d = Math.hypot(ddx, ddz) || 1; } nx2 = ddx / d; nz2 = ddz / d; pen = R - d; }
+        else { const ddx = c.x - o.x, ddz = c.z - o.z, d = Math.hypot(ddx, ddz), rs = R + o.r; if (d >= rs) return; nx2 = d > 1e-4 ? ddx / d : 1; nz2 = d > 1e-4 ? ddz / d : 0; pen = rs - d; }
+        hit = true; c.lastHit = o.tag + '@' + (o.t === 0 ? [o.minX | 0, o.minZ | 0, o.maxX | 0, o.maxZ | 0, o.h | 0] : [o.x | 0, o.z | 0, o.r, o.h | 0]).join(','); px += nx2 * pen; pz += nz2 * pen; if (Math.hypot(vx, vz) > 20 && o.h > c.y + 0.9) crash = true;
+      });
+      if (hit) { c.x += px; c.z += pz; if (crash) { c.vx = vx; c.vy = vy; c.vz = vz; this.hurt(c, 999); if (c.dead) return; } else { const s0 = Math.hypot(vx, vz); vx *= 0.35; vz *= 0.35; if (c.collisionCool <= 0) { this.hurt(c, s0 * 1.4); c.collisionCool = 0.4; Sound.thump(c.x, c.z); } } }
+    }
+    c.vx = vx; c.vy = vy; c.vz = vz;
+    // ---- state the rest of the game reads (gauge, net, camera, audio)
+    const sp3 = Math.hypot(vx, vy, vz); c.speed = sp3; c.u = vx * Math.sin(c.h) + vz * Math.cos(c.h); c.v = 0; c.r = 0; c.air = false; c.bounce = 0; c.groundPitch = 0; c.agl = c.y - T.y;
+    c.rpm = c.sRpm = c.eng * c.T.redline * 0.98; c.gear = 0; c.delta = 0; c.wheelSpin = 0;
+  },
+  // ------------------------------------------------------------------ camera (chase / cockpit), called from updateCamera for a plane
+  cam(c, dt, S) {
+    const sp = c.speed;
+    if (Cam.view !== 2) {
+      if (Cam.idle > 1.0) { Cam.yaw += angDiff(Cam.yaw, c.h) * (1 - Math.exp(-dt * 3.4)); Cam.pitch = damp(Cam.pitch, clamp(0.16 - c.pitch * 0.6, -0.35, 0.65), 2.4, dt); }
+      S.dist = (Cam.view === 1 ? 27 : 19) + sp * 0.03; S.up = 3.4; S.fovT = 64 + Math.min(16, sp * 0.14);
+      Cam.tgt.set(c.x + Math.sin(c.h) * 5, c.y + S.up, c.z + Math.cos(c.h) * 5);
+    } else { Cam.yaw = c.h + Cam.lookYaw; Cam.pitch = c.pitch + Cam.lookPitch; S.fovT = 72 + Math.min(10, sp * 0.1); S.dist = 0; }
+  },
+  // ------------------------------------------------------------------ HUD
+  ensureHud() {
+    if (this.hud) return this.hud; const d = document.createElement('div'); d.id = 'airHud';
+    d.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;display:none;pointer-events:none;font:700 15px/1.25 "Kanit","Segoe UI",sans-serif;color:#d6f4ff;text-shadow:0 1px 3px #000,0 0 6px #000;text-align:center;min-width:360px';
+    d.innerHTML = '<div id="ahRow" style="display:flex;gap:22px;justify-content:center;align-items:flex-end"></div><div style="margin:6px auto 0;width:260px;height:9px;border-radius:5px;background:rgba(0,0,0,.55);border:1px solid rgba(160,220,255,.5);overflow:hidden"><div id="ahThr" style="height:100%;width:0;background:linear-gradient(90deg,#3ad7ff,#ffd23a,#ff5a3a)"></div></div><div id="ahMsg" style="margin-top:5px;font-size:13px;color:#ffd23a;min-height:17px"></div><div id="ahKeys" style="margin-top:3px;font-size:12px;font-weight:500;color:#b9d6e6;opacity:.9"></div>';
+    document.body.appendChild(d); return this.hud = d;
+  },
+  update(dt) {
+    const P = Game.player, c = P && P.car, on = !!(c && c.T.plane && P.alive); const d = this.hud || (on ? this.ensureHud() : null); if (!d) return;
+    if (!on) { if (d.style.display !== 'none') d.style.display = 'none'; this.lastC = null; return; }
+    if (this.lastC !== c) { this.lastC = c; this.hint = 14; Game.notify('✈ L-39: ↑/↓ คันเร่ง · W/S ก้ม-เงย · A/D เอียง', 'info'); }
+    this.hudT -= dt; if (this.hudT > 0) return; this.hudT = 0.1; d.style.display = 'block';
+    const kmh = Math.round(c.speed * 3.6), alt = Math.max(0, Math.round(c.y)), agl = Math.max(0, Math.round(c.agl || 0)), vs = Math.round(c.vy * 10) / 10, fwd = c.speed;
+    d.querySelector('#ahRow').innerHTML = '<div>SPD<br><span style="font-size:24px">' + kmh + '</span> km/h</div><div>ALT<br><span style="font-size:24px">' + agl + '</span> m</div><div>V/S<br><span style="font-size:24px;color:' + (vs < -9 ? '#ff6a4a' : '#d6f4ff') + '">' + (vs > 0 ? '+' : '') + vs.toFixed(1) + '</span></div><div>THR<br><span style="font-size:24px">' + Math.round(c.thr * 100) + '</span>%</div>';
+    d.querySelector('#ahThr').style.width = Math.round(c.eng * 100) + '%';
+    const stall = !c.onGround && fwd < AIR.Vs * 0.92, msg = c.onGround ? (c.speed < 1 ? 'จอดอยู่ · เร่ง ↑ แล้วดึงหัวขึ้น (S) เมื่อเกิน ' + Math.round(AIR.rot * 3.6 + 40) + ' km/h' : 'บนพื้น') : stall ? '⚠ STALL — เร่งเครื่อง ก้มหัว (W)' : (agl < 60 && c.vy < -6 ? '⚠ PULL UP' : '');
+    d.querySelector('#ahMsg').textContent = msg; d.querySelector('#ahKeys').textContent = this.hint > 0 ? '↑↓ คันเร่ง · W/S ก้ม-เงย · A/D เอียง/เลี้ยว · Z/X หางเสือ · Space เบรก · V มุมกล้อง · F ลง (จอดบนพื้น)' : '';
+  },
+  // ------------------------------------------------------------------ jet sound: filtered noise + a whine, both following the engine spool
+  audio(c, dt) {
+    if (!Sound.ok || !Sound.ctx) return; const ctx = Sound.ctx;
+    if (!this.au) {
+      if (!c) return; const o = ctx.createBufferSource(); o.buffer = Sound.noiseBuf; o.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.7;
+      const lo = ctx.createBufferSource(); lo.buffer = Sound.noiseBuf; lo.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
+      const w = ctx.createOscillator(); w.type = 'sawtooth'; w.frequency.value = 600; const wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 1800; wf.Q.value = 6;
+      const g1 = ctx.createGain(), g2 = ctx.createGain(), g3 = ctx.createGain(), mg = ctx.createGain(); g1.gain.value = g2.gain.value = g3.gain.value = 0; mg.gain.value = 0;
+      o.connect(bp); bp.connect(g1); g1.connect(mg); lo.connect(lp); lp.connect(g2); g2.connect(mg); w.connect(wf); wf.connect(g3); g3.connect(mg); mg.connect(Sound.sfx); o.start(); lo.start(); w.start();
+      this.au = { bp, g1, g2, g3, mg, w, wf };
+    }
+    const a = this.au, t = ctx.currentTime, e = c ? c.eng : 0, on = c && c.engineOn && !c.dead ? 1 : 0;
+    a.mg.gain.setTargetAtTime(on, t, 0.25); a.bp.frequency.setTargetAtTime(500 + e * 1500, t, 0.12); a.g1.gain.setTargetAtTime(0.05 + e * 0.32, t, 0.1); a.g2.gain.setTargetAtTime(0.25 + e * 0.5, t, 0.1);
+    a.w.frequency.setTargetAtTime(420 + e * 1350, t, 0.1); a.wf.frequency.setTargetAtTime(900 + e * 2400, t, 0.1); a.g3.gain.setTargetAtTime(0.012 + e * 0.05, t, 0.1);
+  },
+};
+// body pivots about the centre of mass (1.3 m above the wheels): positive pitch = nose up, positive roll = right bank (left wing up)
+{
+  const _sync = Car.prototype.sync;
+  Car.prototype.sync = function () {
+    if (!this.T.plane) return _sync.call(this);
+    const r = this.root; r.position.set(this.x, this.y + AIR.PIV, this.z); r.rotation.order = 'YXZ'; r.rotation.set(-(this.pitch || 0), this.h, this.roll || 0); r.updateMatrixWorld(true);
+  };
+  const _explode = Car.prototype.explode;
+  Car.prototype.explode = function () {
+    if (!this.T.plane) return _explode.call(this); if (this.dead) return; _explode.call(this);
+    if (this.model3d) this.model3d.traverse(o => { if (o.isMesh && o.material && !o._burnt) { o._burnt = true; o.material = o.material.clone(); if (o.material.color) o.material.color.multiplyScalar(0.14); o.material.roughness = 0.95; } });
+  };
+  Car.prototype.buildAir = function () {
+    const M = MilModels.l39, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(); root.add(body);
+    const g = M.scene.clone(true); g.position.y = -AIR.PIV; g.traverse(o => { if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; } }); body.add(g); this.model3d = g;
+    this.paintMat = new THREE.MeshBasicMaterial(); this.tailMat = new THREE.MeshBasicMaterial(); this.headMat = CarMat.head; this.mPaint = new THREE.Group(); this.mGlass = new THREE.Group(); this.mTrim = new THREE.Group(); this.mLamp = new THREE.Group(); this.mTail = new THREE.Group();
+    this.wheels = []; this.pool = new THREE.Mesh(CarGeo.pool2, CarMat.pool); this.pool.visible = false; root.add(this.pool); scene.add(root);
+  };
+}
 // ---- 07k_career.js
 // ================================================================
 //  CAREERS — ตำรวจ / หมอ / ช่างซ่อม.  Only an admin can give a career (/career name job, or the admin panel); it is stored on the account on the
@@ -12145,7 +12351,7 @@ const HUD = {
     const wd = WeaponDefs[P.cur], w = P.weapons[P.cur]; this.set('wname', 'wn', c ? '' : wd.name); this.set('wammo', 'wa', c || !wd.mag ? '' : w.mag + ' / ' + w.reserve);
     $('hpbar').style.width = clamp(P.hp, 0, 100) + '%'; $('arbar').style.width = clamp(P.armor, 0, 100) + '%'; $('stbar').style.width = P.stamina + '%'; $('arbar').parentNode.style.opacity = P.armor > 0 ? 1 : 0.25;
     const sp = $('speedo'); sp.classList.toggle('on', !!c);
-    if (c) { this.set('spd', 's', Math.round(c.speed * 3.6)); this.set('gear', 'g', c.reverse && c.u < 0.5 ? 'R' : (Math.abs(c.u) < 0.3 && !c.throttle ? 'N' : String(c.gear + 1))); $('rpmbar').style.width = clamp(c.rpm / c.T.redline, 0, 1) * 100 + '%'; Gauge.draw(Math.abs(c.speed) * 3.6, (c.sRpm !== undefined ? c.sRpm : c.rpm) / c.T.redline, c.reverse && c.u < 0.5 ? 'R' : (Math.abs(c.u) < 0.3 && !c.throttle ? 'N' : String(c.gear + 1))); $('dmbar').style.width = clamp(c.health, 0, 100) + '%'; this.set('radioName', 'r', '♪ ' + Radio.name); this.set('vname', 'v', c.T.name.toUpperCase()); }
+    if (c) { this.set('spd', 's', Math.round(c.speed * 3.6)); this.set('gear', 'g', c.reverse && c.u < 0.5 ? 'R' : (Math.abs(c.u) < 0.3 && !c.throttle ? 'N' : (c.T.plane ? 'N' : String(c.gear + 1)))); $('rpmbar').style.width = clamp(c.rpm / c.T.redline, 0, 1) * 100 + '%'; Gauge.draw(Math.abs(c.speed) * 3.6, (c.sRpm !== undefined ? c.sRpm : c.rpm) / c.T.redline, c.reverse && c.u < 0.5 ? 'R' : (Math.abs(c.u) < 0.3 && !c.throttle ? 'N' : (c.T.plane ? 'N' : String(c.gear + 1)))); $('dmbar').style.width = clamp(c.health, 0, 100) + '%'; this.set('radioName', 'r', '♪ ' + Radio.name); this.set('vname', 'v', c.T.name.toUpperCase()); }
     // zone
     const bi = clamp(Math.floor((P.x + HALF + ROAD / 2) / CELL), 0, CITY_N - 1), bj = clamp(Math.floor((P.z + HALF + ROAD / 2) / CELL), 0, CITY_N - 1); const tw = TOWNS.find(t => P.x > t.x0 - 10 && P.x < t.x1 + 10 && P.z > t.z0 - 10 && P.z < t.z1 + 10); const zn = tw ? tw.name : Math.abs(P.x) > HALF + ROAD || Math.abs(P.z) > HALF + ROAD ? 'COUNTRYSIDE' : Blocks[bi][bj].name; if (zn !== this.lastZone) { this.lastZone = zn; this.set('zone', 'z', zn); $('zone').style.opacity = 1; this.zoneT = 4; } this.zoneT -= dt; if (this.zoneT < 0) $('zone').style.opacity = 0.35;
     // mission objective
@@ -12227,7 +12433,8 @@ function sim(dt) {
   for (const c of Cars) c.update(dt, camera.position, Atmos.nightF);
   for (const a of Actors) { const isBk = c => c && c.T && c.T.bike, role = isBk(a.car) || isBk(a.rcar) ? null : 'pax', bc = isBk(a.car) ? a.car : isBk(a.rcar) ? a.rcar : isBk(a.ride) ? a.ride : isBk(a.paxCar) ? a.paxCar : null; if (bc && !a.human.hidden) { const pp = Ride.place(bc, a.human, role); a.human.x = pp[0]; a.human.y = pp[1]; a.human.z = pp[2]; a.human.h = bc.h; if (a.x !== undefined && a.rcar) { a.x = pp[0]; a.y = pp[1]; a.z = pp[2]; } } const gr = a.human.group; if (bc && !a.human.hidden) { gr.rotation.order = 'YXZ'; gr.rotation.z = bc.body.rotation.z; a.human._rolled = true; } else if (a.human._rolled) { gr.rotation.z = 0; gr.rotation.order = 'XYZ'; a.human._rolled = false; } a.human.update(dt, camera.position); }
   // audio
-  const c = P.car; if (c && (c.T.bike || c.T.snd)) { Sound.engine(800, 0, false); Sound.bikeUpdate('l', c.T.snd, ((c.sRpm === undefined ? c.rpm : c.sRpm) - c.T.idle) / (c.T.redline - c.T.idle), c.throttle, c.engineOn && !c.dead, 1, 0, c.T.sndP); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else if (c) { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(c.rpm, c.throttle, c.engineOn && !c.dead, 1); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(800, 0, false); Sound.tire(0, 0); Sound.windAmt(0); }
+  const c = P.car; Air.audio(c && c.T.plane ? c : null, dt); Air.update(dt);
+  if (c && c.T.plane) { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(800, 0, false); Sound.tire(0, 0); Sound.windAmt(c.speed / 90); } else if (c && (c.T.bike || c.T.snd)) { Sound.engine(800, 0, false); Sound.bikeUpdate('l', c.T.snd, ((c.sRpm === undefined ? c.rpm : c.sRpm) - c.T.idle) / (c.T.redline - c.T.idle), c.throttle, c.engineOn && !c.dead, 1, 0, c.T.sndP); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else if (c) { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(c.rpm, c.throttle, c.engineOn && !c.dead, 1); Sound.tire(Math.max(c.slipF, c.slipR) * (c.speed > 3 ? 1 : 0), c.speed); Sound.windAmt(c.speed / 55); } else { Sound.bikeUpdate('l', null, 0, 0, false); Sound.engine(800, 0, false); Sound.tire(0, 0); Sound.windAmt(0); }
   Sound.rainAmt(Atmos.rain); let sd = 1e9, burn = 0; sirenT += dt; for (const k of Cars) { if (k.siren && !k.wreck) sd = Math.min(sd, Math.hypot(k.x - camera.position.x, k.z - camera.position.z)); if (k.burn > 0 && !k.wreck || k.wreck && k.fireT < 30) burn = Math.max(burn, 1 - Math.min(1, Math.hypot(k.x - camera.position.x, k.z - camera.position.z) / 60)); } Sound.sirenAmt(sd < 160 ? 1 - sd / 160 : 0, sirenT); Sound.fireAmt(burn);
   Radio.on = Radio.station !== 0 && !!c; if (!c && Sound.ok) { }
   FX.update(dt); StaticGlow.flush(); StaticGlow.mat.uniforms.scale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * PI / 360)); Markers.update(dt);
@@ -12278,7 +12485,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);
