@@ -8409,7 +8409,7 @@ class Player extends Actor {
 function updateCamera(dt) {
   const P = Game.player, c = P.car || P.ride, H = P.human, pd = Input.padNow || {}; const sens = Settings.sens * 0.0022, iy = Settings.invertY ? -1 : 1;
   if (!Game.over && !Game.paused && Game.state === 'play') {
-    const mdx = Input.dx * sens, mdy = Input.dy * sens * iy, kx = ((Input.down('ArrowLeft') ? 1 : 0) - (Input.down('ArrowRight') ? 1 : 0)) * 2.2 * dt, ky = c ? 0 : ((Input.down('ArrowDown') ? 1 : 0) - (Input.down('ArrowUp') ? 1 : 0)) * 1.4 * dt, padx = (pd.rx || 0) * 2.4 * dt * Settings.sens + kx, pady = ((pd.ry || 0) * 1.6 * dt * Settings.sens + ky) * iy;
+    const mdx = Input.dx * sens, mdy = Input.dy * sens * iy, kx = (c && c.T.plane ? 0 : ((Input.down('ArrowLeft') ? 1 : 0) - (Input.down('ArrowRight') ? 1 : 0))) * 2.2 * dt, ky = c ? 0 : ((Input.down('ArrowDown') ? 1 : 0) - (Input.down('ArrowUp') ? 1 : 0)) * 1.4 * dt, padx = (pd.rx || 0) * 2.4 * dt * Settings.sens + kx, pady = ((pd.ry || 0) * 1.6 * dt * Settings.sens + ky) * iy;
     if (Cam.view === 2 && c) { Cam.lookYaw = clamp(Cam.lookYaw - mdx - padx, -2.4, 2.4); Cam.lookPitch = clamp(Cam.lookPitch + (mdy + pady) * 0.0 - mdy - pady, -0.7, 0.7); if (Math.abs(mdx) + Math.abs(mdy) > 0.0001 || Math.abs(padx) + Math.abs(pady) > 0) Cam.idle = 0; else { Cam.idle += dt; if (Cam.idle > 1.2) { Cam.lookYaw = damp(Cam.lookYaw, 0, 3, dt); Cam.lookPitch = damp(Cam.lookPitch, 0, 3, dt); } } }
     else { Cam.yaw -= mdx + padx; Cam.pitch = clamp(Cam.pitch + mdy + pady, -0.6, 1.25); if (Math.abs(mdx) + Math.abs(mdy) + Math.abs(padx) + Math.abs(pady) > 0.0005) Cam.idle = 0; else Cam.idle += dt; }
     if (Cam.recoil) { Cam.pitch -= Cam.recoil * 0.4; Cam.recoil *= 0.0; }
@@ -11726,7 +11726,7 @@ const Drag = {
 //  stepCar() hands it to Air.step() instead of the road-car physics, and the camera / controls / audio / HUD have plane branches.
 //  Flight model = arcade: a velocity vector that is pulled toward the nose by "lift" (weaker below the stall speed), thrust along the nose, quadratic drag,
 //  gravity; banking turns the heading (coordinated turn) and pitch is limited to +-75 deg (no loops).  Admin-only: /spawn l39 (on the ground) · /spawn l39air (in the air).
-//  Keys:  ↑/↓ throttle · W/S nose down/up · A/D bank (steer on the ground) · Z/X rudder · Space brake / airbrake · V camera · F leave (only parked on the ground)
+//  Keys:  ↑/↓ throttle · W/S nose down/up · A/D bank (steer on the ground) · ←/→ rudder · Space brake / airbrake · V camera · F leave (only parked on the ground)
 // ================================================================
 const AIR = { Vs: 38, TA: 4.6, Vmax: 108, PIV: 1.3, rot: 30, kAl: 2.3, ceil: 1700, lim: 2900 };
 AIR.kd = AIR.TA / (AIR.Vmax * AIR.Vmax);
@@ -11757,7 +11757,7 @@ const Air = {
     c.thr = clamp(c.thr + ((up - dn) * 0.5 + ((pd.rt || 0) - (pd.lt || 0)) * 0.6) * dt, 0, 1);
     let pi = (Input.down('KeyS') ? 1 : 0) - (Input.down('KeyW') ? 1 : 0); if (pd.ly) pi = clamp(pi + pd.ly, -1, 1);
     let ri = (Input.down('KeyD') ? 1 : 0) - (Input.down('KeyA') ? 1 : 0); if (pd.lx) ri = clamp(ri + pd.lx, -1, 1);
-    const yi = (Input.down('KeyX') ? 1 : 0) - (Input.down('KeyZ') ? 1 : 0);
+    const yi = (Input.down('ArrowRight') ? 1 : 0) - (Input.down('ArrowLeft') ? 1 : 0);
     c.pIn = damp(c.pIn, pi, pi ? 9 : 14, dt); c.rIn = damp(c.rIn, ri, ri ? 8 : 12, dt); c.yIn = damp(c.yIn, yi, 8, dt); c.brkIn = (Input.down('Space') || pd.b) ? 1 : 0;
     c.steerIn = -c.rIn; c.throttle = c.thr; c.brake = c.brkIn; c.hand = false; // (steerIn: +left, like the road cars — A = left = +steer)
     if (Input.hit('KeyL')) { c.forceLights = !c.forceLights; Sound.click(); }
@@ -11876,7 +11876,7 @@ const Air = {
     d.querySelector('#ahRow').innerHTML = '<div>SPD<br><span style="font-size:24px">' + kmh + '</span> km/h</div><div>ALT<br><span style="font-size:24px">' + agl + '</span> m</div><div>V/S<br><span style="font-size:24px;color:' + (vs < -9 ? '#ff6a4a' : '#d6f4ff') + '">' + (vs > 0 ? '+' : '') + vs.toFixed(1) + '</span></div><div>THR<br><span style="font-size:24px">' + Math.round(c.thr * 100) + '</span>%</div>';
     d.querySelector('#ahThr').style.width = Math.round(c.eng * 100) + '%';
     const stall = !c.onGround && fwd < AIR.Vs * 0.92, msg = c.onGround ? (c.speed < 1 ? 'จอดอยู่ · เร่ง ↑ แล้วดึงหัวขึ้น (S) เมื่อเกิน ' + Math.round(AIR.rot * 3.6 + 40) + ' km/h' : 'บนพื้น') : stall ? '⚠ STALL — เร่งเครื่อง ก้มหัว (W)' : (agl < 60 && c.vy < -6 ? '⚠ PULL UP' : '');
-    d.querySelector('#ahMsg').textContent = msg; d.querySelector('#ahKeys').textContent = this.hint > 0 ? '↑↓ คันเร่ง · W/S ก้ม-เงย · A/D เอียง/เลี้ยว · Z/X หางเสือ · Space เบรก · V มุมกล้อง · F ลง (จอดบนพื้น)' : '';
+    d.querySelector('#ahMsg').textContent = msg; d.querySelector('#ahKeys').textContent = this.hint > 0 ? '↑↓ คันเร่ง · W/S ก้ม-เงย · A/D เอียง/เลี้ยว · ←/→ หางเสือ · Space เบรก · V มุมกล้อง · F ลง (จอดบนพื้น)' : '';
   },
   // ------------------------------------------------------------------ jet sound: filtered noise + a whine, both following the engine spool
   audio(c, dt) {
