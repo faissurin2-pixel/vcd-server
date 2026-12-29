@@ -5184,6 +5184,35 @@ class GB {
       this.tri([x0, y0, z0], [x1, y0, z0], [x, ym, z0], [0, 0, -1], [[0, 0], [1, 0], [.5, 1]], [c]); this.tri([x1, y0, z1], [x0, y0, z1], [x, ym, z1], [0, 0, 1], [[0, 0], [1, 0], [.5, 1]], [c]);
     }
   }
+  // convex polygon prism / frustum. pts=[[x,z],...]; ts = top scale (1 = straight, <1 = tapered, 0 = pyramid)
+  // o: smooth (round normals + continuous u), cells (window cells around when smooth), ao, roofRgb, noRoof
+  poly(roofGB, pts, y0, h, rgb, offU = 0, offV = 0, o = {}) {
+    const n = pts.length, ts = o.ts === undefined ? 1 : o.ts, ao = o.ao === undefined ? 0.62 : o.ao, S = 32, y1 = y0 + h;
+    let cx = 0, cz = 0; for (const q of pts) { cx += q[0]; cz += q[1]; } cx /= n; cz /= n;
+    let P = pts;
+    { const a = P[0], b = P[1], ex = b[0] - a[0], ez = b[1] - a[1], mx = (a[0] + b[0]) / 2 - cx, mz = (a[1] + b[1]) / 2 - cz; if (-ez * mx + ex * mz < 0) P = P.slice().reverse(); }
+    const T = P.map(q => [cx + (q[0] - cx) * ts, cz + (q[1] - cz) * ts]);
+    const cb = [rgb[0] * ao, rgb[1] * ao, rgb[2] * ao], ct = rgb, v0 = y0 / S + offV, v1 = y1 / S + offV;
+    const len = [], tot = P.reduce((a, q, i) => { const r = P[(i + 1) % n], l = Math.hypot(r[0] - q[0], r[1] - q[1]); len.push(l); return a + l; }, 0);
+    const cells = o.cells || Math.max(n, Math.round(tot / 4 / n) * n), uTot = cells * 4 / S;
+    const en = P.map((q, i) => { const r = P[(i + 1) % n], ex = r[0] - q[0], ez = r[1] - q[1], l = Math.hypot(ex, ez) || 1; return [-ez / l, ex / l]; });
+    const vn = i => { if (!o.smooth) return en[i]; const a = en[(i + n - 1) % n], b = en[i], x = a[0] + b[0], z = a[1] + b[1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+    const slope = ts < 1 ? (1 - ts) : 0;
+    let cum = 0;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a0 = P[i], b0 = P[j], a1 = T[i], b1 = T[j];
+      const ua = o.smooth ? offU + cum / tot * uTot : offU, ub = o.smooth ? offU + (cum + len[i]) / tot * uTot : offU + len[i] / S; cum += len[i];
+      const na = vn(i), nb = vn(j), k = slope ? 0.5 : 0, mk = (nn, q) => { if (!slope) return [nn[0], 0, nn[1]]; const r = Math.hypot(q[0] - cx, q[1] - cz) * (1 - ts) / h; const l = Math.hypot(1, r); return [nn[0] / l, r / l, nn[1] / l]; };
+      const Na = mk(na, a0), Nb = mk(nb, b0);
+      const V = (pp, y, nn, u, v, cc) => { this.p.push(pp[0], y, pp[1]); this.n.push(nn[0], nn[1], nn[2]); this.u.push(u, v); this.c.push(cc[0], cc[1], cc[2]); };
+      V(a0, y0, Na, ua, v0, cb); V(b0, y0, Nb, ub, v0, cb); V(b1, y1, Nb, ub, v1, ct);
+      if (ts > 0.01) { V(a0, y0, Na, ua, v0, cb); V(b1, y1, Nb, ub, v1, ct); V(a1, y1, Na, ua, v1, ct); }
+    }
+    if (roofGB && !o.noRoof) {
+      const rc = o.roofRgb || [rgb[0] * 0.55, rgb[1] * 0.55, rgb[2] * 0.55];
+      if (ts > 0.01) for (let i = 0; i < n; i++) roofGB.tri([T[i][0], y1, T[i][1]], [T[(i + 1) % n][0], y1, T[(i + 1) % n][1]], [cx, y1, cz], [0, 1, 0], [[0, 0], [1, 0], [0.5, 1]], [rc]);
+    }
+  }
   get count() { return this.p.length / 3; }
   build() {
     const g = new THREE.BufferGeometry();
@@ -5192,6 +5221,15 @@ class GB {
     g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
 }
+// footprint polygons for varied building shapes
+const Shp = {
+  rect(x, z, w, d) { return [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]]; },
+  chamfer(x, z, w, d, c) { const a = w / 2, b = d / 2; return [[x - a + c, z - b], [x + a - c, z - b], [x + a, z - b + c], [x + a, z + b - c], [x + a - c, z + b], [x - a + c, z + b], [x - a, z + b - c], [x - a, z - b + c]]; },
+  ellipse(x, z, rx, rz, n) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; o.push([x + Math.cos(a) * rx, z + Math.sin(a) * rz]); } return o; },
+  rrect(x, z, w, d, r, k) { const o = [], a = w / 2 - r, b = d / 2 - r; [[a, b, 0], [-a, b, 1], [-a, -b, 2], [a, -b, 3]].forEach(([cx, cz, q]) => { for (let i = 0; i <= k; i++) { const t = (q + i / k) * Math.PI / 2; o.push([x + cx + Math.cos(t) * r, z + cz + Math.sin(t) * r]); } }); return o; }
+};
+const SHOPC = [[0.16, 0.18, 0.22], [0.35, 0.12, 0.12], [0.12, 0.28, 0.3], [0.3, 0.24, 0.14], [0.2, 0.2, 0.26], [0.1, 0.2, 0.34]];
+const AWNC = [[0.85, 0.15, 0.18], [0.12, 0.55, 0.6], [0.95, 0.72, 0.12], [0.15, 0.25, 0.6], [0.9, 0.9, 0.85], [0.2, 0.6, 0.3]];
 // quick helpers
 const lc = h => { const c = col(h); return [c.r, c.g, c.b]; };
 function flatQuadGeo(x0, z0, x1, z1, y, uvw, uvh) { // horizontal quad facing up
@@ -5292,9 +5330,9 @@ function buildCity() {
   const chunkOf = (i, j) => { const k = Math.floor(i / CH) + ',' + Math.floor(j / CH); return chunks[k] || (chunks[k] = { walls: new GB(), roofs: new GB(), solid: new GB(), sign: new GB(), cx: 0, cz: 0 }); };
   const padG = [], roadG = [], interG = [], grassG = [], lotG = [], parkG = [];
   const trees = [], lamps = [], poles = [];
-  const wallTints = ['#b8bcc6', '#c8b9a6', '#a9b4c2', '#d1c7b8', '#9fa7b3', '#bcae9c', '#c4cad3', '#b3a7a0', '#d6d0c6'].map(lc);
-  const houseTints = ['#e8d9c0', '#d9c4a8', '#c9d4d8', '#e6c7b8', '#d8e0c8', '#f0e6d2'].map(lc);
-  const roofTints = ['#7a3b2e', '#4d5058', '#5a4a40', '#3d4a58'].map(lc);
+  const wallTints = ['#b8bcc6', '#c8b9a6', '#a9b4c2', '#d1c7b8', '#9fa7b3', '#bcae9c', '#c4cad3', '#b3a7a0', '#d6d0c6', '#b5765e', '#c48a68', '#e6dcc0', '#9fbab6', '#8a9ab4', '#cfaaa4', '#d2bd7c', '#74787f', '#86a2bd'].map(lc);
+  const houseTints = ['#e8d9c0', '#d9c4a8', '#c9d4d8', '#e6c7b8', '#d8e0c8', '#f0e6d2', '#e9c9a0', '#c5d6e8', '#e8d0d6', '#b9c9a6'].map(lc);
+  const roofTints = ['#7a3b2e', '#4d5058', '#5a4a40', '#3d4a58', '#8c5a3a', '#35523f'].map(lc);
   const ci = (CITY_N - 1) / 2;
   let adCount = 0;
   const addTree = (x, z, s = 1) => { trees.push([x, z, s]); Colliders.circle(x, z, 0.35 * s, 8, 'tree'); };
@@ -5322,36 +5360,103 @@ function buildCity() {
       const inner = BLOCK - 2 * SWK, h0 = PAD_H;
       const yardPatch = (w, d2, mat, x = cx, z = cz) => { const g = flatQuadGeo(x - w / 2, z - d2 / 2, x + w / 2, z + d2 / 2, h0 + 0.012, w / 12, d2 / 12); (mat === 'grass' ? grassG : mat === 'park' ? parkG : lotG).push(g); };
       const walls = ch.walls, roofs = ch.roofs, solid = ch.solid;
+      const footprint = (kind, x0, z0, w0, d0, pad = 0, s = 1) => {
+        const W = w0 * s + pad, D = d0 * s + pad;
+        if (kind === 'round') { const r = Math.min(w0, d0) * s / 2 + pad / 2; return Shp.ellipse(x0, z0, r, r, 18); }
+        if (kind === 'chamfer') return Shp.chamfer(x0, z0, W, D, Math.min(W, D) * 0.2);
+        if (kind === 'rrect') return Shp.rrect(x0, z0, W, D, Math.min(W, D) * 0.18, 3);
+        return Shp.rect(x0, z0, W, D);
+      };
+      const awning = (ax, az, bx, bz, nx, nz, yHi, col2) => { // double-sided sloped awning from edge a-b outwards along (nx,nz)
+        const A = [ax, yHi, az], B = [bx, yHi, bz], C = [bx + nx * 1.4, yHi - 0.7, bz + nz * 1.4], D = [ax + nx * 1.4, yHi - 0.7, az + nz * 1.4];
+        const N = [nx * 0.45, 0.9, nz * 0.45], e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [D[0] - A[0], D[1] - A[1], D[2] - A[2]];
+        const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], up = cr[0] * N[0] + cr[1] * N[1] + cr[2] * N[2] > 0;
+        const uvq = [[0, 0], [1, 0], [1, 1], [0, 1]], dk = [col2[0] * 0.55, col2[1] * 0.55, col2[2] * 0.55];
+        if (up) { solid.quad(A, B, C, D, N, uvq, [col2, col2, col2, col2]); solid.quad(A, D, C, B, [-N[0], -N[1], -N[2]], uvq, [dk, dk, dk, dk]); }
+        else { solid.quad(A, D, C, B, N, uvq, [col2, col2, col2, col2]); solid.quad(A, B, C, D, [-N[0], -N[1], -N[2]], uvq, [dk, dk, dk, dk]); }
+      };
       const buildLot = (x, z, w, dd, h, tints, setback = true) => {
         const t = tints[Math.floor(R() * tints.length)], v = 0.88 + R() * 0.2, c = [t[0] * v, t[1] * v, t[2] * v];
         const oU = Math.floor(R() * 8) / 8, oV = Math.floor(R() * 8) / 8;
-        const podium = h > 45 && R() < 0.55 ? Math.min(14, h * 0.2) : 0;
-        if (podium) { walls.box(roofs, x, h0, z, w + 3.5, podium, dd + 3.5, [c[0] * 0.9, c[1] * 0.9, c[2] * 0.95], oU, oV); }
-        const bh = h - (podium ? 0 : 0);
-        const useSet = setback && h > 55 && R() < 0.7;
-        if (useSet) {
-          const h1 = bh * 0.62; walls.box(roofs, x, h0 + podium, z, w, h1 - podium, dd, c, oU, oV);
-          walls.box(roofs, x, h0 + h1, z, w * 0.72, bh - h1, dd * 0.72, c, oU, oV + 0.25);
-          if (R() < 0.6) { walls.box(null, x, h0 + bh, z, 0.5, 14 + R() * 18, 0.5, [0.4, 0.4, 0.42], 0, 0, 0.9, true); solid.solid(x, h0 + bh, z, 0.5, 18 + R() * 12, 0.5, [0.4, 0.4, 0.42]); StaticGlow.add(x, h0 + bh + 18 + 8, z, 1, 0.1, 0.05, 2.2); }
-        } else {
-          walls.box(roofs, x, h0 + podium, z, w, bh - podium, dd, c, oU, oV);
-          // rooftop machinery
-          const na = h > 25 ? randi(1, 3) : 0; for (let k = 0; k < na; k++) solid.solid(x + rand(-w / 3, w / 3), h0 + bh, z + rand(-dd / 3, dd / 3), rand(1.8, 4), rand(1, 2.4), rand(1.8, 4), [0.55, 0.57, 0.6]);
-          if (h > 70 && R() < 0.5) { solid.solid(x, h0 + bh, z, 0.4, 16, 0.4, [0.45, 0.45, 0.48]); StaticGlow.add(x, h0 + bh + 16.4, z, 1, 0.08, 0.04, 2.2); }
+        const kr = R(), small = Math.min(w, dd) < 12;
+        const kind = small ? (kr < 0.72 ? 'box' : 'chamfer') : kr < 0.34 ? 'box' : kr < 0.56 ? 'chamfer' : kr < 0.76 ? 'round' : 'rrect';
+        const smooth = kind === 'round' || kind === 'rrect', po = { smooth };
+        const light = [Math.min(1, c[0] * 1.16 + 0.04), Math.min(1, c[1] * 1.16 + 0.04), Math.min(1, c[2] * 1.16 + 0.04)];
+        const pr = R(), prof = h > 45 ? (pr < 0.4 && setback ? 'step' : pr < 0.74 ? 'crown' : 'plain') : (h > 16 && pr < 0.22 ? 'hip' : 'plain');
+        const podium = h > 45 && R() < 0.55 ? Math.min(14, h * 0.2) : 0, podPad = podium ? 3.5 : 0;
+        let y = h0;
+        if (podium) { walls.poly(roofs, footprint(kind, x, z, w, dd, podPad), y, podium, [c[0] * 0.9, c[1] * 0.9, c[2] * 0.95], oU, oV, po); solid.poly(solid, footprint(kind, x, z, w, dd, podPad + 1.0), y + podium - 0.6, 0.85, light, 0, 0, { smooth, ao: 0.8 }); y += 0.25; }
+        // storefront band + awnings on the ground floor
+        if (h > 10) {
+          const sc = pick(SHOPC), sh = 4.4, W = w + podPad + 0.6, D = dd + podPad + 0.6;
+          solid.poly(solid, footprint(kind, x, z, w, dd, podPad + 0.6), h0, sh, sc, 0, 0, { smooth, ao: 0.85, roofRgb: [sc[0] * 1.3, sc[1] * 1.3, sc[2] * 1.3] });
+          if (kind === 'box' && R() < 0.75) {
+            const ac = pick(AWNC), hi = h0 + 4.1;
+            if (W > 9) { awning(x - W / 2 + 1, z + D / 2, x + W / 2 - 1, z + D / 2, 0, 1, hi, ac); awning(x + W / 2 - 1, z - D / 2, x - W / 2 + 1, z - D / 2, 0, -1, hi, ac); }
+            if (D > 9) { awning(x + W / 2, z + D / 2 - 1, x + W / 2, z - D / 2 + 1, 1, 0, hi, ac); awning(x - W / 2, z - D / 2 + 1, x - W / 2, z + D / 2 - 1, -1, 0, hi, ac); }
+          }
         }
+        const bodyH = h - podium; y = h0 + podium + (podium ? 0.25 : 0);
+        const fr = prof === 'step' ? (h > 90 ? [[1, 0.45], [0.82, 0.32], [0.62, 0.23]] : [[1, 0.62], [0.74, 0.38]]) : prof === 'crown' ? [[1, 0.86]] : [[1, 1]];
+        let sTop = 1, rtY = y;
+        fr.forEach(([s, f], k) => {
+          const th = bodyH * f;
+          walls.poly(roofs, footprint(kind, x, z, w, dd, 0, s), y, th, c, oU, oV + k * 0.25, po);
+          if (h > 18 || k < fr.length - 1) solid.poly(solid, footprint(kind, x, z, w, dd, 1.0, s), y + th - 0.6, 0.85, light, 0, 0, { smooth, ao: 0.8 });
+          y += th; sTop = s; rtY = y + (h > 18 || k < fr.length - 1 ? 0.25 : 0);
+        });
+        const rw = w * sTop, rd = dd * sTop, rr = kind === 'round' ? 0.22 : 0.32;
+        if (prof === 'crown') {
+          const th2 = bodyH * 0.14;
+          walls.poly(roofs, footprint(kind, x, z, w, dd, 0, 0.97), y, th2, c, oU, oV + 0.5, { smooth, ts: 0.6 });
+          const yc = y + th2, sc2 = pick([[0.35, 0.58, 0.52], [0.3, 0.3, 0.34], [0.7, 0.58, 0.3], [0.5, 0.52, 0.58]]);
+          if (R() < 0.62) {
+            const sp = 7 + R() * 12; solid.poly(solid, footprint(kind, x, z, w, dd, 0, 0.5 * 0.58), yc, sp, sc2, 0, 0, { smooth, ts: 0.0, ao: 0.9 });
+            StaticGlow.add(x, yc + sp + 0.3, z, 1, 0.08, 0.04, 2.2);
+          } else { solid.poly(solid, footprint(kind, x, z, w, dd, 0, 0.5), yc, 2.2, sc2, 0, 0, { smooth, ts: 0.8, ao: 0.9 }); solid.solid(x, yc + 2.2, z, 0.5, 12 + R() * 8, 0.5, [0.42, 0.42, 0.45]); StaticGlow.add(x, yc + 15, z, 1, 0.08, 0.04, 2.2); }
+        } else if (prof === 'hip') {
+          const rtc = pick(roofTints), hh2 = 3 + R() * 2.5;
+          solid.poly(solid, footprint(kind, x, z, w, dd, 0.9, 1), y + 0.25, hh2, rtc, 0, 0, { smooth, ts: 0.45, ao: 1 });
+        } else {
+          // rooftop details
+          const na = h > 25 ? randi(1, 3) : 0; for (let k = 0; k < na; k++) solid.solid(x + rand(-rw * rr, rw * rr), rtY, z + rand(-rd * rr, rd * rr), rand(1.8, 4), rand(1, 2.4), rand(1.8, 4), [0.55, 0.57, 0.6]);
+          if (h > 20 && R() < 0.5) solid.poly(solid, Shp.rect(x + rand(-rw * 0.2, rw * 0.2), z + rand(-rd * 0.2, rd * 0.2), 4.2, 3.4), rtY, 2.8, [0.62, 0.6, 0.57], 0, 0, { ao: 0.9 });
+          if (h > 12 && h < 80 && R() < 0.33) {
+            const tx = x + rand(-rw * 0.25, rw * 0.25), tz = z + rand(-rd * 0.25, rd * 0.25);
+            solid.solid(tx, rtY, tz, 0.4, 1.6, 0.4, [0.35, 0.3, 0.28]); solid.poly(solid, Shp.ellipse(tx, tz, 1.5, 1.5, 10), rtY + 1.6, 2.8, [0.5, 0.36, 0.26], 0, 0, { smooth: true, ao: 0.8 });
+            solid.poly(solid, Shp.ellipse(tx, tz, 1.55, 1.55, 10), rtY + 4.4, 1.1, [0.32, 0.3, 0.3], 0, 0, { smooth: true, ts: 0.0, ao: 1 });
+          }
+          if (h > 105 && kind !== 'round' && R() < 0.35) {
+            const hr = Math.min(rw, rd) * 0.3; solid.poly(solid, Shp.ellipse(x, z, hr, hr, 20), rtY, 0.3, [0.95, 0.8, 0.1], 0, 0, { smooth: true, ao: 1 });
+            solid.poly(solid, Shp.ellipse(x, z, hr * 0.86, hr * 0.86, 20), rtY, 0.34, [0.2, 0.22, 0.26], 0, 0, { smooth: true, ao: 1 });
+          } else if (h > 70 && R() < 0.5) { solid.solid(x, rtY, z, 0.4, 16, 0.4, [0.45, 0.45, 0.48]); StaticGlow.add(x, rtY + 16.4, z, 1, 0.08, 0.04, 2.2); }
+          else if (prof === 'step' && R() < 0.6) { solid.solid(x, rtY, z, 0.5, 18 + R() * 12, 0.5, [0.4, 0.4, 0.42]); StaticGlow.add(x, rtY + 26, z, 1, 0.1, 0.05, 2.2); }
+        }
+        // corner pilasters
+        if (kind === 'box' && prof === 'plain' && h > 28 && R() < 0.3) for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid.solid(x + sx * (w / 2 - 0.1), h0 + 4.4, z + sz * (dd / 2 - 0.1), 1.3, bodyH - 4.4 + podium, 1.3, light);
         // neon sign on facade
         if (h > 14 && R() < 0.26) {
           const nc = pick([[1, 0.15, 0.5], [0.1, 0.9, 1], [1, 0.75, 0.1], [0.6, 0.3, 1], [0.2, 1, 0.5]]), face = pick([1, -1]), sy = h0 + Math.min(h * 0.5, 9 + R() * 12), sh = 2 + R() * 4;
-          ch.sign.box(null, x + (w / 2 + 0.25) * face, sy, z + rand(-dd / 4, dd / 4), 0.35, sh, 0.8 + R() * 1.6, nc, 0, 0, 1, true);
-          StaticGlow.add(x + (w / 2 + 0.8) * face, sy + sh / 2, z, nc[0] * 0.8, nc[1] * 0.8, nc[2] * 0.8, 7);
+          const sdx = kind === 'round' ? Math.min(w, dd) / 2 : w / 2;
+          ch.sign.box(null, x + (sdx + 0.25) * face, sy, z + (kind === 'round' ? 0 : rand(-dd / 4, dd / 4)), 0.35, sh, 0.8 + R() * 1.6, nc, 0, 0, 1, true);
+          StaticGlow.add(x + (sdx + 0.8) * face, sy + sh / 2, z, nc[0] * 0.8, nc[1] * 0.8, nc[2] * 0.8, 7);
         }
-        const o = Colliders.box(x - w / 2 - (podium ? 1.7 : 0), z - dd / 2 - (podium ? 1.7 : 0), x + w / 2 + (podium ? 1.7 : 0), z + dd / 2 + (podium ? 1.7 : 0), h, 'building'); o.name = info.name;
+        const pad2 = podium ? 1.75 : 0;
+        const o = kind === 'round' ? Colliders.circle(x, z, Math.min(w, dd) / 2 + pad2, h, 'building') : Colliders.box(x - w / 2 - pad2, z - dd / 2 - pad2, x + w / 2 + pad2, z + dd / 2 + pad2, h, 'building'); o.name = info.name;
       };
       const buildHouse = (x, z, w, dd, hgt) => {
-        const t = houseTints[Math.floor(R() * houseTints.length)], rt = roofTints[Math.floor(R() * roofTints.length)], oU = Math.floor(R() * 8) / 8, oV = Math.floor(R() * 8) / 8;
+        const t = houseTints[Math.floor(R() * houseTints.length)], rt0 = roofTints[Math.floor(R() * roofTints.length)], oU = Math.floor(R() * 8) / 8, oV = Math.floor(R() * 8) / 8;
+        const vv = 0.9 + R() * 0.2, rt = [rt0[0] * vv, rt0[1] * vv, rt0[2] * vv], rh = 2.6 + R() * 1.4, rr = R(), ratio = Math.max(w, dd) / Math.min(w, dd);
         walls.box(null, x, h0, z, w, hgt, dd, t, oU, oV, 0.75, true);
-        solid.gable(x, h0 + hgt, z, w + 1.2, 2.6 + R() * 1.2, dd + 1.2, rt, w > dd);
-        solid.solid(x + w / 2 + 0.5, h0, z + dd / 2 - 1, 1.2, 4.2, 1.2, [0.55, 0.45, 0.4]);
+        if (rr < 0.45 || (ratio > 1.2 && rr < 0.8)) solid.gable(x, h0 + hgt, z, w + 1.2, rh, dd + 1.2, rt, w > dd);
+        else solid.poly(solid, Shp.rect(x, z, w + 1.4, dd + 1.4), h0 + hgt, rh + 0.4, rt, 0, 0, { ts: rr < 0.85 ? 0.3 : 0.0, ao: 1 });
+        solid.solid(x + w / 2 - 1.2, h0 + hgt + 1, z - dd / 2 + 1.4, 1.1, 3.2, 1.1, [0.55, 0.45, 0.4]);
+        // porch + door
+        const sd = R() < 0.5 ? 1 : -1, px = x + (R() - 0.5) * w * 0.4, pz = z + sd * (dd / 2 + 0.95);
+        solid.solid(px, h0, pz, 3.4, 0.28, 1.9, [0.72, 0.7, 0.66]);
+        solid.solid(px, h0 + 2.6, pz, 3.6, 0.2, 2.1, rt);
+        for (const k of [-1, 1]) solid.solid(px + k * 1.5, h0 + 0.28, pz + sd * 0.8, 0.16, 2.3, 0.16, [0.9, 0.88, 0.84]);
+        solid.solid(px, h0, z + sd * (dd / 2 + 0.05), 1.0, 2.1, 0.14, pick([[0.28, 0.18, 0.12], [0.5, 0.12, 0.1], [0.1, 0.25, 0.35]]));
         Colliders.box(x - w / 2, z - dd / 2, x + w / 2, z + dd / 2, hgt + 3, 'building');
       };
 
@@ -5452,14 +5557,15 @@ function buildCity() {
     }
   }
   // ---------- trees (instanced)
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.26, 3, 6); trunkGeo.translate(0, 1.5, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(1.9, 1); crownGeo.scale(1, 1.15, 1);
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.26, 3, 8); trunkGeo.translate(0, 1.5, 0);
+  const crownGeo = new THREE.SphereGeometry(1.9, 12, 9); crownGeo.scale(1, 1.05, 1);
   const trunkI = new Inst(trunkGeo, new THREE.MeshStandardMaterial({ color: col(0x4a3426), roughness: 1 }), trees.length + 4, true);
-  const crownI = new Inst(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.5, flatShading: true }), trees.length * 2 + 8, true);
+  const crownI = new Inst(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.5 }), trees.length * 3 + 8, true);
   for (const [x, z, s] of trees) {
     const gy = groundY(x, z); trunkI.add(x, gy, z, R() * TAU, s, s * 1.1, s);
     const tint = col(pick([0x2f6a35, 0x3b7a3a, 0x2a5e3a, 0x4a8040, 0x5a8a3a])); crownI.add(x, gy + 3.3 * s, z, R() * TAU, s * 1.0, s * 1.0, s * 1.0, tint);
-    if (R() < 0.55) crownI.add(x + rand(-0.8, 0.8) * s, gy + 4.6 * s, z + rand(-0.8, 0.8) * s, R() * TAU, s * 0.7, s * 0.7, s * 0.7, tint);
+    crownI.add(x + rand(-1, 1) * s, gy + 2.9 * s, z + rand(-1, 1) * s, R() * TAU, s * 0.72, s * 0.7, s * 0.72, tint);
+    if (R() < 0.7) crownI.add(x + rand(-0.8, 0.8) * s, gy + 4.6 * s, z + rand(-0.8, 0.8) * s, R() * TAU, s * 0.7, s * 0.7, s * 0.7, tint);
   }
   trunkI.finish(); crownI.finish(); cullCells(trunkI.mesh, 240); cullCells(crownI.mesh, 240);
   // ---------- street lamps (instanced pole + head + glow + light pool)
