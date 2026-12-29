@@ -6566,7 +6566,8 @@ class Car {
     if (Hooks.onCrash) Hooks.onCrash(this, speed, px, pz);
   }
   damage(amount, lx = 0, lz = 0) {
-    if (this.dead || amount <= 0 || this.invulnerable || this.net || (Game.god && this.mode === 'player')) return; amount *= this.T.armor || 1; // (other players' cars are damaged by their owner) this.health = Math.max(0, this.health - amount);
+    if (this.dead || amount <= 0 || this.invulnerable || this.net || (Game.god && this.mode === 'player')) return; // (other players' cars are damaged by their owner)
+    amount *= this.T.armor || 1; this.health = Math.max(0, this.health - amount);
     if (amount > 3 && this.geo && !this.T.mil && !this.T.tex && !this.T.plane) this.dentAt(lx, lz, clamp(amount / 40, 0.05, 0.4));
     if (this.health <= 0) this.explode();
   }
