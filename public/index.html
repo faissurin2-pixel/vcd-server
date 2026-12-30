@@ -5038,7 +5038,9 @@ const CityMask = (() => {
   const nb = (i, j) => (i > 0 && blk[i - 1][j] ? 1 : 0) + (i < N - 1 && blk[i + 1][j] ? 1 : 0) + (j > 0 && blk[i][j - 1] ? 1 : 0) + (j < N - 1 && blk[i][j + 1] ? 1 : 0);
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (!blk[i][j] && nb(i, j) >= 3) blk[i][j] = true;
   const bk = (i, j) => i >= 0 && i < N && j >= 0 && j < N && blk[i][j];
-  const M = { blk, bk,
+  const special = new Set(['11,5', '11,6', '11,8', '11,9', '5,0', '6,0', '5,11', '6,11', '7,6', '4,6', '4,5', '5,4', '6,4', '7,5', '4,4', '7,4', '8,5', '2,2', '9,3', '8,7', '2,9', '5,5', '6,5', '5,6', '6,6']);
+  const green = blk.map(r => r.map(() => false));
+  const M = { blk, bk, green, special,
     node: (i, j) => bk(i - 1, j - 1) || bk(i, j - 1) || bk(i - 1, j) || bk(i, j),
     edge: (i, j, d) => d === 0 ? (bk(i - 1, j) || bk(i, j)) : d === 2 ? (bk(i - 1, j - 1) || bk(i, j - 1)) : d === 1 ? (bk(i, j - 1) || bk(i, j)) : (bk(i - 1, j - 1) || bk(i - 1, j)),
     nodes: [] };
@@ -5081,7 +5083,7 @@ function groundY(x, z) {
   if (z > DRAG.z0 && z < DRAG.z1 && Math.abs(x - DRAG.xc) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
   if (z > DRAG.z0 && z < DRAG.z1 && Math.abs(x - DRAG.xc) < DRAG.hw) y = DRAG.y + 0.03; // drag strip deck
   const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
-  if (i >= 0 && i < CITY_N && j >= 0 && j < CITY_N) { if (CityMask.blk[i][j] && Math.abs(x - blockC(i)) < BLOCK / 2 && Math.abs(z - blockC(j)) < BLOCK / 2) y = PAD_H; }
+  if (i >= 0 && i < CITY_N && j >= 0 && j < CITY_N) { if (CityMask.blk[i][j] && !CityMask.green[i][j] && Math.abs(x - blockC(i)) < BLOCK / 2 && Math.abs(z - blockC(j)) < BLOCK / 2) y = PAD_H; }
   for (let k = 0; k < Ramps.length; k++) {
     const r = Ramps[k], dx = x - r.x, dz = z - r.z, u = dx * Math.sin(r.h) + dz * Math.cos(r.h), v = dx * Math.cos(r.h) - dz * Math.sin(r.h);
     if (u >= 0 && u <= r.len && Math.abs(v) <= r.wid / 2) y = Math.max(y, PAD_H + r.hgt * (u / r.len));
@@ -5360,6 +5362,12 @@ function buildCity() {
   const houseTints = ['#e8d9c0', '#d9c4a8', '#c9d4d8', '#e6c7b8', '#d8e0c8', '#f0e6d2', '#e9c9a0', '#c5d6e8', '#e8d0d6', '#b9c9a6'].map(lc);
   const roofTints = ['#7a3b2e', '#4d5058', '#5a4a40', '#3d4a58', '#8c5a3a', '#35523f'].map(lc);
   const ci = (CITY_N - 1) / 2;
+  // distance to the curved boulevards (sampled every 6 m); blocks they cross become green belts
+  const BD = (() => { const R0 = HALF + 120, ST = 6, n = Math.floor(2 * R0 / ST) + 1, g = new Float32Array(n * n).fill(999), pts = [];
+    for (const b of TerrainG.blvd) for (let q = 0; q + 1 < b.pts.length; q++) { const a = b.pts[q], c = b.pts[q + 1], L = Math.hypot(c[0] - a[0], c[1] - a[1]), k = Math.max(1, Math.ceil(L / 3)); for (let m = 0; m < k; m++) pts.push([lerp(a[0], c[0], m / k), lerp(a[1], c[1], m / k)]); }
+    for (const [px, pz] of pts) { const gi = Math.round((px + R0) / ST), gj = Math.round((pz + R0) / ST); for (let dj = -10; dj <= 10; dj++) for (let di = -10; di <= 10; di++) { const a = gi + di, b = gj + dj; if (a < 0 || b < 0 || a >= n || b >= n) continue; const d = Math.hypot(-R0 + a * ST - px, -R0 + b * ST - pz), k = b * n + a; if (d < g[k]) g[k] = d; } }
+    return { d: (x, z) => { const gx = clamp((x + R0) / ST, 0, n - 1.001), gz = clamp((z + R0) / ST, 0, n - 1.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * n + i; return g[k] * (1 - fx) * (1 - fz) + g[k + 1] * fx * (1 - fz) + g[k + n] * (1 - fx) * fz + g[k + n + 1] * fx * fz; } }; })();
+  for (let i = 0; i < CITY_N; i++) for (let j = 0; j < CITY_N; j++) { if (!CityMask.blk[i][j] || CityMask.special.has(i + ',' + j)) continue; let hit = false; for (let a = -2; a <= 2 && !hit; a++) for (let b = -2; b <= 2; b++) if (BD.d(blockC(i) + a * 10, blockC(j) + b * 10) < 15) { hit = true; break; } CityMask.green[i][j] = hit; }
   let adCount = 0;
   const addTree = (x, z, s = 1) => { trees.push([x, z, s]); Colliders.circle(x, z, 0.35 * s, 8, 'tree'); };
 
@@ -5380,6 +5388,11 @@ function buildCity() {
       if (!CityMask.blk[i][j]) { // not built up: woodland (the terrain around it rises into hills)
         info.type = type = 'wild'; const nt = 14 + randi(0, 12);
         for (let k = 0; k < nt; k++) { const tx = cx + rand(-BLOCK / 2 + 2, BLOCK / 2 - 2), tz = cz + rand(-BLOCK / 2 + 2, BLOCK / 2 - 2); if (fbm(tx * 0.02, tz * 0.02, 2) < 0.4 && R() < 0.5) continue; addTree(tx, tz, rand(0.9, 1.9)); }
+        continue;
+      }
+      if (CityMask.green[i][j]) { // a boulevard crosses this block: green belt (no sidewalk slab, no buildings)
+        info.type = type = 'green'; grassG.push(flatQuadGeo(cx - BLOCK / 2, cz - BLOCK / 2, cx + BLOCK / 2, cz + BLOCK / 2, 0.012, BLOCK / 12, BLOCK / 12));
+        const nt = 12 + randi(0, 8); for (let k = 0; k < nt; k++) { const tx = cx + rand(-BLOCK / 2 + 2.5, BLOCK / 2 - 2.5), tz = cz + rand(-BLOCK / 2 + 2.5, BLOCK / 2 - 2.5); if (BD.d(tx, tz) < 11.5) continue; addTree(tx, tz, rand(1, 1.8)); }
         continue;
       }
       // pad (sidewalk slab)
@@ -5555,6 +5568,7 @@ function buildCity() {
       const edge = BLOCK / 2 - 1.3;
       for (const side of [0, 1, 2, 3]) {
         const along = pick([-11, 11]), sx = side < 2 ? along : (side === 2 ? -edge : edge), sz = side < 2 ? (side === 0 ? -edge : edge) : along;
+        if (BD.d(cx + sx, cz + sz) < 9) continue;
         lamps.push([cx + sx, cz + sz, side]);
         if (type !== 'tower' && type !== 'plaza' && !SHOP_BLOCKS[type] && R() < 0.8) { const tt = -along * 1.0; const tx = side < 2 ? tt : (side === 2 ? -edge : edge), tz = side < 2 ? (side === 0 ? -edge : edge) : tt; if (Math.abs(tt) > 3) addTree(cx + tx, cz + tz, rand(0.7, 1.0)); }
       }
@@ -5667,6 +5681,7 @@ function buildCity() {
       const corners = [[1, 1, 0, 'z'], [-1, -1, PI, 'z'], [1, -1, PI / 2, 'x'], [-1, 1, -PI / 2, 'x']]; // [sx,sz,facing,axis of controlled traffic]
       for (const [sx, sz, face, axis] of corners) {
         const px = X + sx * (ROAD / 2 + 0.75), pz = Z + sz * (ROAD / 2 + 0.75);
+        if (BD.d(px, pz) < 9) continue;
         tlI.add(px, PAD_H, pz, face); Colliders.circle(px, pz, 0.2, 6, 'pole');
         const fx = Math.sin(face), fz = Math.cos(face), hy = PAD_H + 5.5, off = 0.2;
         const head = { i, j, axis, gl: [] };
@@ -5801,6 +5816,14 @@ function baseHeight(x, z, ld) {
     [ent(DS, 'S'), [ent(DS, 'S')[0], ent(DS, 'S')[1] + 80], [790, 260], [700, 330], [520, 380]],
     [ent(HC, 'S'), lead(HC, 'S'), [-606, 370], [-585, 440], [-650, 454.4], [-720, 469.6], [-790, 482.4], [-850, 495], [MIL.x1, MIL.z]], // HILLCREST -> bridge -> base gate
   ];
+  // curved boulevards cutting through the grid: a ring road around downtown + two curved radial avenues
+  TerrainG.blvd = [];
+  { const rr = th => 208 + 22 * Math.sin(2 * th + 0.8) + 12 * Math.sin(3 * th), ring = [];
+    for (let a = -20; a <= 380; a += 20) { const th = a * Math.PI / 180, r = rr(th); ring.push([Math.cos(th) * r, Math.sin(th) * r]); }
+    ring.blvd = true; defs.push(ring);
+    for (const [a0, bend] of [[200, 1], [338, -1]]) { const th = a0 * Math.PI / 180, pts = [[Math.cos(th) * rr(th), Math.sin(th) * rr(th)]];
+      for (let k = 1; k <= 4; k++) { const t2 = th + bend * 0.11 * Math.sin(k * 1.3), r = rr(th) + k * 42; pts.push([Math.cos(t2) * r, Math.sin(t2) * r]); }
+      pts.blvd = true; defs.push(pts); } }
   // curved suburban lanes: a few winding roads leave the edge of the (irregular) built-up area and end in cul-de-sacs lined with houses
   TerrainG.sub = []; const DVx = [0, 1, 0, -1], DVz = [1, 0, -1, 0];
   { const rs = mulberry(4242), ent = new Set(['12,6', '6,0', '0,12', '6,12', '12,9']), cand = [], ci = CITY_N / 2;
@@ -5834,7 +5857,7 @@ function baseHeight(x, z, ld) {
     ys = ys.map((y, q) => y * smooth(0, 60, cityD(path[q][0], path[q][1]) - 36)); // deck/town blending must never lift the road above the (flat) city ground
     { const e = path[path.length - 1]; let by = null, bd = 14; for (const r of TerrainG.roads) for (let q = 0; q < r.pts.length; q++) { const d = Math.hypot(r.pts[q][0] - e[0], r.pts[q][1] - e[1]); if (d < bd) { bd = d; by = r.ys[q]; } } if (by !== null) for (let q = 0; q < ys.length; q++) { const dd = Math.hypot(path[q][0] - e[0], path[q][1] - e[1]); ys[q] = lerp(by, ys[q], smooth(0, 110, dd)); } }
     { const y0 = ys[0], yN = ys[ys.length - 1]; for (let pass = 0; pass < 8; pass++) { const lim = 0.85; ys[0] = y0; ys[ys.length - 1] = yN; for (let q = 1; q < ys.length; q++) ys[q] = clamp(ys[q], ys[q - 1] - lim, ys[q - 1] + lim); for (let q = ys.length - 2; q >= 0; q--) ys[q] = clamp(ys[q], ys[q + 1] - lim, ys[q + 1] + lim); ys[0] = y0; ys[ys.length - 1] = yN; } }
-    TerrainG.roads.push({ pts: path, ys }); if (pts.sub) TerrainG.sub.push({ pts: path, ys, road: TerrainG.roads[TerrainG.roads.length - 1] });
+    TerrainG.roads.push({ pts: path, ys }); if (pts.blvd) TerrainG.blvd.push({ pts: path }); if (pts.sub) TerrainG.sub.push({ pts: path, ys, road: TerrainG.roads[TerrainG.roads.length - 1] });
     for (let q = 0; q + 1 < path.length; q++) { const [x, z] = path[q], [x2, z2] = path[q + 1], sx = x2 - x, sz = z2 - z, sl = sx * sx + sz * sz || 1, gi = (x + WORLD) / TCELL, gj = (z + WORLD) / TCELL;
       for (let j = Math.floor(gj - 7); j <= Math.ceil(gj + 7); j++) for (let i = Math.floor(gi - 7); i <= Math.ceil(gi + 7); i++) { if (i < 0 || j < 0 || i >= TN || j >= TN) continue; const k = j * TN + i; if (LN[k] < 28) continue; const vx = -WORLD + i * TCELL, vz = -WORLD + j * TCELL, t = clamp(((vx - x) * sx + (vz - z) * sz) / sl, 0, 1), d = Math.hypot(vx - (x + sx * t), vz - (z + sz * t)); if (d < TerrainG.rd[k]) { TerrainG.rd[k] = d; TerrainG.ry = TerrainG.ry || new Float32Array(TN * TN); TerrainG.ry[k] = ys[q] + (ys[q + 1] - ys[q]) * t; } } }
   }
@@ -12449,11 +12472,12 @@ function buildMapImage() {
   const Mc = HALF + ROAD / 2 + 10, Sc = 2048, kc = Sc / (2 * Mc), cc = document.createElement('canvas'); cc.width = cc.height = Sc; const cg = cc.getContext('2d'); MapImg.cityC = cc; MapImg.Mc = Mc; MapImg.kc = kc;
   const Xc = x => (Mc - x) * kc, Zc = z => (Mc - z) * kc;
   cg.fillStyle = '#a9c488'; cg.fillRect(0, 0, Sc, Sc); cg.fillStyle = '#ece9de'; for (let i = 0; i < CITY_N; i++) for (let j = 0; j < CITY_N; j++) if (CityMask.blk[i][j]) cg.fillRect(Xc(roadC(i + 1) + ROAD / 2), Zc(roadC(j + 1) + ROAD / 2), (CELL + ROAD) * kc, (CELL + ROAD) * kc);
-  const colT = { tower: '#a9acb8', plaza: '#d9d0ae', down: '#b3b5bf', mid: '#a6a89f', houses: '#b8bd98', park: '#8db36c', lot: '#a8a8a2', stunt: '#d98b55', gunshop: '#a9a49a', garage: '#a9a49a' };
+  const colT = { tower: '#a9acb8', plaza: '#d9d0ae', down: '#b3b5bf', mid: '#a6a89f', houses: '#b8bd98', park: '#8db36c', green: '#8db36c', lot: '#a8a8a2', stunt: '#d98b55', gunshop: '#a9a49a', garage: '#a9a49a' };
   for (let i = 0; i < CITY_N; i++) for (let j = 0; j < CITY_N; j++) { if (!CityMask.blk[i][j]) continue; const b = Blocks[i][j], x0 = Xc(b.cx + BLOCK / 2), z0 = Zc(b.cz + BLOCK / 2), w = BLOCK * kc; cg.fillStyle = colT[b.type] || '#aaa'; cg.fillRect(x0, z0, w, w);
     if (b.type === 'tower' || b.type === 'down' || b.type === 'mid') { cg.fillStyle = '#00000022'; cg.fillRect(x0 + w * 0.14, z0 + w * 0.14, w * 0.72, w * 0.72); }
     if (b.type === 'houses') { cg.fillStyle = '#00000018'; for (let a = 0; a < 3; a++) for (let q = 0; q < 3; q++) cg.fillRect(x0 + w * (0.1 + a * 0.3), z0 + w * (0.1 + q * 0.3), w * 0.2, w * 0.2); }
     cg.strokeStyle = '#6b685c'; cg.lineWidth = 1.2; cg.strokeRect(x0 + 0.5, z0 + 0.5, w - 1, w - 1); }
+  for (const pass of [0, 1]) for (const b of TerrainG.blvd) { cg.strokeStyle = pass ? '#ece9de' : '#6b685c'; cg.lineWidth = (pass ? ROAD - 3 : ROAD + 1) * kc; cg.lineJoin = 'round'; cg.lineCap = 'round'; cg.beginPath(); b.pts.forEach((p, q) => q ? cg.lineTo(Xc(p[0]), Zc(p[1])) : cg.moveTo(Xc(p[0]), Zc(p[1]))); cg.stroke(); }
   g.drawImage(cc, X(Mc), Z(Mc), 2 * Mc * k, 2 * Mc * k);
   MapImg.built = true;
 }
@@ -12684,7 +12708,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);
