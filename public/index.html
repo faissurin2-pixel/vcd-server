@@ -5369,7 +5369,7 @@ function buildCity() {
     return { d: (x, z) => { const gx = clamp((x + R0) / ST, 0, n - 1.001), gz = clamp((z + R0) / ST, 0, n - 1.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * n + i; return g[k] * (1 - fx) * (1 - fz) + g[k + 1] * fx * (1 - fz) + g[k + n] * (1 - fx) * fz + g[k + n + 1] * fx * fz; } }; })();
   for (let i = 0; i < CITY_N; i++) for (let j = 0; j < CITY_N; j++) { if (!CityMask.blk[i][j] || CityMask.special.has(i + ',' + j)) continue; let hit = false; for (let a = -2; a <= 2 && !hit; a++) for (let b = -2; b <= 2; b++) if (BD.d(blockC(i) + a * 10, blockC(j) + b * 10) < 15) { hit = true; break; } CityMask.green[i][j] = hit; }
   let adCount = 0;
-  const addTree = (x, z, s = 1) => { trees.push([x, z, s]); Colliders.circle(x, z, 0.35 * s, 8, 'tree'); };
+  const addTree = (x, z, s = 1) => { if (roadNear(x, z, 10 + 0.5 * s)) return; trees.push([x, z, s]); Colliders.circle(x, z, 0.35 * s, 8, 'tree'); };
 
   for (let i = 0; i < CITY_N; i++) {
     Blocks[i] = [];
@@ -5610,10 +5610,12 @@ function buildCity() {
           if (cityD(x, z) < 26 || landW(x, z) < 60) continue;
           let bad = false; for (const r of TerrainG.roads) { const lim = r === lane.road ? 9 : 30; for (let w2 = 0; w2 < r.pts.length; w2 += 1) { const dd = Math.hypot(r.pts[w2][0] - x, r.pts[w2][1] - z); if (dd < lim) { bad = true; break; } } if (bad) break; }
           if (bad) continue;
+          { let tb = false; for (const t of trees) { const ddx = t[0] - x, ddz = t[1] - z; if (ddx * ddx + ddz * ddz > 150) continue; const u = ddx * tx + ddz * tz, v = -ddx * tz + ddz * tx; if (Math.abs(u) < w / 2 + 1.5 && Math.abs(v) < d / 2 + 1.5) { tb = true; break; } } if (tb) continue; }
           const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + tx * a * w / 2 + nx * b * d / 2, z + tz * a * w / 2 + nz * b * d / 2]);
           let lo = 1e9, hi = -1e9; for (const [cx2, cz2] of cs) { const h2 = terrainH(cx2, cz2); lo = Math.min(lo, h2); hi = Math.max(hi, h2); }
           if (hi - lo > 2.2) continue;
           const t = houseTints[Math.floor(rs() * houseTints.length)], rt0 = roofTints[Math.floor(rs() * roofTints.length)], hgt = 4.2 + rs() * 2.6, y0 = lo - 0.9, yt = hi + hgt, vv = 0.92 + rs() * 0.16, rt = [rt0[0] * vv, rt0[1] * vv, rt0[2] * vv];
+          (TerrainG.houseBoxes = TerrainG.houseBoxes || []).push({ x, z, tx, tz, w, d });
           c.walls.poly(null, cs, y0, yt - y0, t, Math.floor(rs() * 8) / 8, Math.floor(rs() * 8) / 8, { ao: 0.8, noRoof: true });
           const rh = 2.4 + rs() * 1.4, big = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + tx * a * (w / 2 + 0.7) + nx * b * (d / 2 + 0.7), z + tz * a * (w / 2 + 0.7) + nz * b * (d / 2 + 0.7)]);
           c.solid.poly(c.solid, big, yt, rh, rt, 0, 0, { ts: rs() < 0.7 ? 0.28 : 0.0, ao: 1 });
@@ -5847,9 +5849,13 @@ function baseHeight(x, z, ld) {
     if (pts.sub) { // lanes stop at steep ground, other roads, the drag strip and the town itself
       let stop = path.length; for (let q = 6; q < path.length; q++) { const x = path[q][0], z = path[q][1], hq = gsample(H, x, z), hp = gsample(H, path[q - 1][0], path[q - 1][1]);
         let bad = Math.abs(hq - hp) / 7 > 0.2 || cityD(x, z) < 20 || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60) || landW(x, z) < 70;
-        if (!bad) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - x, r.pts[w][1] - z) < 34) { bad = true; break; } if (bad) break; }
-        if (bad) { stop = q; break; } }
-      path.length = stop; if (path.length < 14) continue; }
+        let hitRoad = null; if (!bad) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - x, r.pts[w][1] - z) < 34) { bad = true; hitRoad = r.pts[w]; break; } if (bad) break; }
+        if (bad) { stop = q; pts.hit = hitRoad; break; } }
+      path.length = stop; if (path.length < 14) continue;
+      if (pts.hit) { // the lane ran into another road: carry it on and join it with a T-junction instead of leaving a stub 30 m short
+        let e = path[path.length - 1], tgt = pts.hit, bd = 1e9; for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const d = Math.hypot(r.pts[w][0] - e[0], r.pts[w][1] - e[1]); if (d < bd) { bd = d; tgt = r.pts[w]; } }
+        if (bd < 60) { const n = Math.max(1, Math.round((bd - 5.5) / 6)); for (let k = 1; k <= n; k++) { const f = k / n * (bd - 5.5) / bd; path.push([e[0] + (tgt[0] - e[0]) * f, e[1] + (tgt[1] - e[1]) * f]); } pts.joined = true; } }
+      pts.sub && !pts.joined && (pts.bulb = true); }
     let ys = path.map(p => gsample(H, p[0], p[1])); for (let pass = 0; pass < 3; pass++) ys = ys.map((_, q) => { let s = 0, c = 0; for (let w = -9; w <= 9; w++) { const k = q + w; if (k >= 0 && k < ys.length) { s += ys[k]; c++; } } return s / c; });
     ys = ys.map((y, q) => y * smooth(0, 140, cityD(path[q][0], path[q][1]) - 36)); 
     ys = ys.map((y, q) => lerp(y, 7.5, 1 - smooth(30, 110, gsample(LN, path[q][0], path[q][1])))); // bridge deck height near/over water
@@ -5857,7 +5863,7 @@ function baseHeight(x, z, ld) {
     ys = ys.map((y, q) => y * smooth(0, 60, cityD(path[q][0], path[q][1]) - 36)); // deck/town blending must never lift the road above the (flat) city ground
     { const e = path[path.length - 1]; let by = null, bd = 14; for (const r of TerrainG.roads) for (let q = 0; q < r.pts.length; q++) { const d = Math.hypot(r.pts[q][0] - e[0], r.pts[q][1] - e[1]); if (d < bd) { bd = d; by = r.ys[q]; } } if (by !== null) for (let q = 0; q < ys.length; q++) { const dd = Math.hypot(path[q][0] - e[0], path[q][1] - e[1]); ys[q] = lerp(by, ys[q], smooth(0, 110, dd)); } }
     { const y0 = ys[0], yN = ys[ys.length - 1]; for (let pass = 0; pass < 8; pass++) { const lim = 0.85; ys[0] = y0; ys[ys.length - 1] = yN; for (let q = 1; q < ys.length; q++) ys[q] = clamp(ys[q], ys[q - 1] - lim, ys[q - 1] + lim); for (let q = ys.length - 2; q >= 0; q--) ys[q] = clamp(ys[q], ys[q + 1] - lim, ys[q + 1] + lim); ys[0] = y0; ys[ys.length - 1] = yN; } }
-    TerrainG.roads.push({ pts: path, ys }); if (pts.blvd) TerrainG.blvd.push({ pts: path }); if (pts.sub) TerrainG.sub.push({ pts: path, ys, road: TerrainG.roads[TerrainG.roads.length - 1] });
+    TerrainG.roads.push({ pts: path, ys }); if (pts.blvd) TerrainG.blvd.push({ pts: path }); if (pts.sub) TerrainG.sub.push({ pts: path, ys, road: TerrainG.roads[TerrainG.roads.length - 1] }); if (pts.bulb) TerrainG.roads[TerrainG.roads.length - 1].bulb = true;
     for (let q = 0; q + 1 < path.length; q++) { const [x, z] = path[q], [x2, z2] = path[q + 1], sx = x2 - x, sz = z2 - z, sl = sx * sx + sz * sz || 1, gi = (x + WORLD) / TCELL, gj = (z + WORLD) / TCELL;
       for (let j = Math.floor(gj - 7); j <= Math.ceil(gj + 7); j++) for (let i = Math.floor(gi - 7); i <= Math.ceil(gi + 7); i++) { if (i < 0 || j < 0 || i >= TN || j >= TN) continue; const k = j * TN + i; if (LN[k] < 28) continue; const vx = -WORLD + i * TCELL, vz = -WORLD + j * TCELL, t = clamp(((vx - x) * sx + (vz - z) * sz) / sl, 0, 1), d = Math.hypot(vx - (x + sx * t), vz - (z + sz * t)); if (d < TerrainG.rd[k]) { TerrainG.rd[k] = d; TerrainG.ry = TerrainG.ry || new Float32Array(TN * TN); TerrainG.ry[k] = ys[q] + (ys[q + 1] - ys[q]) * t; } } }
   }
@@ -5941,6 +5947,14 @@ function buildOuterWorld() {
     }
     vb += P.length * 5;
   }
+  // cul-de-sac turning circles at the dead ends of the suburban lanes (instead of a square-cut ribbon end)
+  for (const rd of TerrainG.roads) if (rd.bulb) {
+    const P = rd.pts, n = P.length, a = P[n - 2], e = P[n - 1]; let tx = e[0] - a[0], tz = e[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const cx = e[0] + tx * 5.5, cz = e[1] + tz * 5.5, R = 10.5, SEG = 20, yAt = (x, z) => { const lw = landW(x, z), gt = Math.max(gtri(TerrainG.H, x, z) - 0.01, 0.02); return lw < 60 ? Math.max(rd.ys[n - 1] - 0.02, lw > 34 ? gt : -9) : gt + 0.06; };
+    pos.push(cx, yAt(cx, cz), cz); nor.push(0, 1, 0); uvs.push(0.12, (cx + cz) / 12); const c0 = vb++;
+    for (let k = 0; k < SEG; k++) { const th = k / SEG * Math.PI * 2, x = cx + Math.cos(th) * R, z = cz + Math.sin(th) * R; pos.push(x, yAt(x, z), z); nor.push(0, 1, 0); uvs.push(0.12 + 0.12 * Math.cos(th), (x + z) / 12); }
+    for (let k = 0; k < SEG; k++) idx.push(c0, c0 + 1 + (k + 1) % SEG, c0 + 1 + k); vb += SEG;
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx);
   // winding: make sure faces point up
   const ia = g.index.array; { const p = g.attributes.position; const ax = p.getX(ia[0]), az = p.getZ(ia[0]), bx = p.getX(ia[1]), bz = p.getZ(ia[1]), cx = p.getX(ia[2]), cz = p.getZ(ia[2]); const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az); if (ny < 0) for (let t = 0; t < ia.length; t += 3) { const tmp = ia[t + 1]; ia[t + 1] = ia[t + 2]; ia[t + 2] = tmp; } }
@@ -5978,13 +5992,18 @@ function buildOuterWorld() {
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); tg.setIndex(I);
   const rng = mulberry(77), pts = []; buildTowns((x, z, y, sc) => { pts.push([x, y - 0.1, z, sc]); Colliders.circle(x, z, 0.5 * sc, 8, 'tree'); }); for (let t = 0; t < 60000 && pts.length < 2600 + 60; t++) {
     const x = (rng() * 2 - 1) * WORLD * 0.95, z = (rng() * 2 - 1) * WORLD * 0.95; if (cityD(x, z) < 50) continue; if (landW(x, z) < 70) continue; if (Math.hypot(x - MIL.x, z - MIL.z) < 160) continue; if (x > DRAG.xc - 44 && x < DRAG.xc + 34 && z > DRAG.z0 - 24 && z < DRAG.z1 + 24) continue; if (biomeW(x, z) > 0.25) continue; if (TOWNS.some(t => x > t.x0 - 60 && x < t.x1 + 60 && z > t.z0 - 60 && z < t.z1 + 60)) continue;
-    const h = terrainH(x, z); if (h > 95 || terrainSlope(x, z) > 0.45) continue; if (gsample(TerrainG.rd, x, z) < 30) continue; if (fbm(x * 0.006, z * 0.006, 3) < 0.46 && rng() < 0.85) continue; { const sc = 0.7 + rng() * 0.9; pts.push([x, h - 0.1, z, sc]); Colliders.circle(x, z, 0.5 * sc, 8, 'tree'); }
+    const h = terrainH(x, z); if (h > 95 || terrainSlope(x, z) > 0.45) continue; if (gsample(TerrainG.rd, x, z) < 30) continue; if (roadNear(x, z, 11) || inHouseBox(x, z, 1.5)) continue; if (fbm(x * 0.006, z * 0.006, 3) < 0.46 && rng() < 0.85) continue; { const sc = 0.7 + rng() * 0.9; pts.push([x, h - 0.1, z, sc]); Colliders.circle(x, z, 0.5 * sc, 8, 'tree'); }
   }
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 }), im = new THREE.InstancedMesh(tg, mat, pts.length), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
   pts.forEach((t, i) => { e.set(0, rng() * 6.28, 0); q.setFromEuler(e); mx.compose(new THREE.Vector3(t[0], t[1], t[2]), q, new THREE.Vector3(t[3], t[3] * (0.9 + rng() * 0.5), t[3])); im.setMatrixAt(i, mx); col.setHSL(0.3 + rng() * 0.06, 0.3 + rng() * 0.2, 0.5 + rng() * 0.3); im.setColorAt(i, col); });
   im.frustumCulled = false; scene.add(im); cullCells(im, 300);
 }
 
+function roadNear(x, z, lim) { // true if (x,z) is within lim of any highway/lane/boulevard centre line
+  const l2 = lim * lim; for (const rd of TerrainG.roads) { const P = rd.pts; for (let q = 0; q + 1 < P.length; q++) { const ax = P[q][0], az = P[q][1]; if (Math.abs(ax - x) > lim + 9 || Math.abs(az - z) > lim + 9) continue; const dx = x - ax, dz = z - az, sx = P[q + 1][0] - ax, sz = P[q + 1][1] - az, sl = sx * sx + sz * sz || 1, t = clamp((dx * sx + dz * sz) / sl, 0, 1), ex = dx - sx * t, ez = dz - sz * t; if (ex * ex + ez * ez < l2) return true; }
+    if (rd.bulb) { const e = P[P.length - 1], a = P[P.length - 2], tl = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1, cx = e[0] + (e[0] - a[0]) / tl * 5.5, cz = e[1] + (e[1] - a[1]) / tl * 5.5; if (Math.hypot(x - cx, z - cz) < 10.5 + lim - 7) return true; } }
+  return false; }
+function inHouseBox(x, z, pad) { const B = TerrainG.houseBoxes; if (!B) return false; for (const b of B) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz > 100) continue; const u = dx * b.tx + dz * b.tz, v = -dx * b.tz + dz * b.tx; if (Math.abs(u) < b.w / 2 + 1.0 + pad && Math.abs(v) < b.d / 2 + 1.0 + pad) return true; } return false; }
 function deckY(x, z) { // deck height = ribbon height: linear along the nearest road segment
   if (landW(x, z) >= 60) return null;
   let best = 1e9, by = null;
