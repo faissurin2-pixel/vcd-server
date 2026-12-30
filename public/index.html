@@ -5827,6 +5827,8 @@ function baseHeight(x, z, ld) {
       for (let k = 1; k <= 4; k++) { const t2 = th + bend * 0.11 * Math.sin(k * 1.3), r = rr(th) + k * 42; pts.push([Math.cos(t2) * r, Math.sin(t2) * r]); }
       pts.blvd = true; defs.push(pts); } }
   // curved suburban lanes: a few winding roads leave the edge of the (irregular) built-up area and end in cul-de-sacs lined with houses
+  // countryside work sites of the RP jobs (07e_rpworld buildSites): suburban lanes must not run through them
+  const SITE_XZ = [[432, 292], [478, 112], [-150, -442], [-548, 368], [-80, -800], [-230, 790], [1090, 10], [970, 100], [1060, 130], [970, 220]];
   TerrainG.sub = []; const DVx = [0, 1, 0, -1], DVz = [1, 0, -1, 0];
   { const rs = mulberry(4242), ent = new Set(['12,6', '6,0', '0,12', '6,12', '12,9']), cand = [], ci = CITY_N / 2;
     for (const [i, j] of CityMask.nodes) { if (ent.has(i + ',' + j)) continue; for (let d = 0; d < 4; d++) { if (CityMask.edge(i, j, d)) continue; if (!CityMask.node(i, j)) continue;
@@ -5848,10 +5850,10 @@ function baseHeight(x, z, ld) {
     let cut = path.length; for (let q = 0; q < path.length; q++) if (gsample(L, path[q][0], path[q][1]) < 40 && bridgeDist(path[q][0], path[q][1]) > 80) { cut = q; break; } path.length = cut; if (path.length < 6) continue;
     if (pts.sub) { // lanes stop at steep ground, other roads, the drag strip and the town itself
       let stop = path.length; for (let q = 6; q < path.length; q++) { const x = path[q][0], z = path[q][1], hq = gsample(H, x, z), hp = gsample(H, path[q - 1][0], path[q - 1][1]);
-        let bad = Math.abs(hq - hp) / 7 > 0.2 || cityD(x, z) < 20 || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60) || landW(x, z) < 70;
+        let bad = Math.abs(hq - hp) / 7 > 0.2 || cityD(x, z) < 20 || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60) || landW(x, z) < 70 || SITE_XZ.some(t => Math.hypot(x - t[0], z - t[1]) < 50);
         let hitRoad = null; if (!bad) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - x, r.pts[w][1] - z) < 34) { bad = true; hitRoad = r.pts[w]; break; } if (bad) break; }
         if (bad) { stop = q; pts.hit = hitRoad; break; } }
-      path.length = stop; if (path.length < 14) continue;
+      path.length = stop; if (path.length < 12) continue;
       if (pts.hit) { // the lane ran into another road: carry it on and join it with a T-junction instead of leaving a stub 30 m short
         let e = path[path.length - 1], tgt = pts.hit, bd = 1e9; for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const d = Math.hypot(r.pts[w][0] - e[0], r.pts[w][1] - e[1]); if (d < bd) { bd = d; tgt = r.pts[w]; } }
         if (bd < 60) { const n = Math.max(1, Math.round((bd - 5.5) / 6)); for (let k = 1; k <= n; k++) { const f = k / n * (bd - 5.5) / bd; path.push([e[0] + (tgt[0] - e[0]) * f, e[1] + (tgt[1] - e[1]) * f]); } pts.joined = true; } }
@@ -5951,8 +5953,8 @@ function buildOuterWorld() {
   for (const rd of TerrainG.roads) if (rd.bulb) {
     const P = rd.pts, n = P.length, a = P[n - 2], e = P[n - 1]; let tx = e[0] - a[0], tz = e[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
     const cx = e[0] + tx * 5.5, cz = e[1] + tz * 5.5, R = 10.5, SEG = 20, yAt = (x, z) => { const lw = landW(x, z), gt = Math.max(gtri(TerrainG.H, x, z) - 0.01, 0.02); return lw < 60 ? Math.max(rd.ys[n - 1] - 0.02, lw > 34 ? gt : -9) : gt + 0.06; };
-    pos.push(cx, yAt(cx, cz), cz); nor.push(0, 1, 0); uvs.push(0.12, (cx + cz) / 12); const c0 = vb++;
-    for (let k = 0; k < SEG; k++) { const th = k / SEG * Math.PI * 2, x = cx + Math.cos(th) * R, z = cz + Math.sin(th) * R; pos.push(x, yAt(x, z), z); nor.push(0, 1, 0); uvs.push(0.12 + 0.12 * Math.cos(th), (x + z) / 12); }
+    pos.push(cx, yAt(cx, cz), cz); nor.push(0, 1, 0); uvs.push(0.16, (cx + cz) / 12); const c0 = vb++;
+    for (let k = 0; k < SEG; k++) { const th = k / SEG * Math.PI * 2, x = cx + Math.cos(th) * R, z = cz + Math.sin(th) * R; pos.push(x, yAt(x, z), z); nor.push(0, 1, 0); uvs.push(0.16 + 0.05 * Math.cos(th), (x + z) / 12); }
     for (let k = 0; k < SEG; k++) idx.push(c0, c0 + 1 + (k + 1) % SEG, c0 + 1 + k); vb += SEG;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx);
@@ -10252,6 +10254,7 @@ const RPWorld = {
     const grove = (o) => {
       const cols = o.cols, rows = o.rows, sp = o.sp, list = [], fr = []; const treeGeo = [], tx = o.x, tz = o.z; const kinds = o.kind;
       for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) { const x = tx + (a - (cols - 1) / 2) * sp + rr(-0.6, 0.6), z = tz + (b - (rows - 1) / 2) * sp + rr(-0.6, 0.6), y = gy(x, z), s = o.scale * rr(0.9, 1.15), ry = rr(0, TAU);
+        if (roadNear(x, z, 9.5)) continue; // never plant a tree row across a road/lane
         if (o.model) { for (const g of o.model(x, y, z, s, ry)) treeGeo.push(o.lin ? [g[0], g[1].map(v => v * v)] : g); } else { treeGeo.push([rpXf(new THREE.CylinderGeometry(0.2 * s, 0.3 * s, 2.3 * s, 7), x, y + 1.0 * s, z), o.trunk]); for (const [dx, dy, dz, r] of o.blobs) treeGeo.push([rpXf(new THREE.IcosahedronGeometry(r * s, 1), x + dx * s, y + dy * s, z + dz * s, 1, 0.82, 1, ry), o.leaf]); }
         if (o.cr !== 0) Colliders.circle(x, z, (o.cr || 0.36) * s, 3, 'tree'); const node = { k: o.job, x, z, y, stock: o.fruit, max: o.fruit, rt: 0, regen: o.regen, fi: fr.length, nf: o.fruit, onChange: null }; list.push(node);
         for (let f = 0; f < o.fruit; f++) { const an = (f / o.fruit) * TAU + ry, rad = o.fr * s; fr.push([x + Math.cos(an) * rad * 1.05, y + (o.fy + (f % 2) * (o.fv === undefined ? 0.35 : o.fv)) * s, z + Math.sin(an) * rad * 1.05]); } }
