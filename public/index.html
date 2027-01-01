@@ -9154,7 +9154,7 @@ const Net = {
   logout() { this.admin = false; AdminUI.sync(); this.wantClose = true; try { this.ws && this.ws.close(); } catch (e) { } this.ws = null; this.pendingEnter = false; this.token = null; $('nPass').value = ''; this.msg(''); this.setMode('online'); this.wantClose = false; },
   enter() { // called from a click (so the pointer-lock request is allowed)
     if (!this.pendingEnter || !this.profile) return; const p = this.profile, P = Game.player; this.pendingEnter = false;
-    Game.money = p.money; Game.bank = p.bank | 0; this.hold = 0; this.dailyDone = false; this.dailyT = 0; this.taxi = { duty: false, st: 'idle', reqs: [] }; this.fareDue = null; this.taxiHud(false); P.weapons = { fists: { mag: 0, reserve: 0 } }; for (const k in p.weapons) if (WeaponDefs[k]) P.weapons[k] = { mag: p.weapons[k][0], reserve: p.weapons[k][1] };
+    Game.money = p.money; Game.bank = p.bank | 0; this.hold = 0; this.taxi = { duty: false, st: 'idle', reqs: [] }; this.fareDue = null; this.taxiHud(false); P.weapons = { fists: { mag: 0, reserve: 0 } }; for (const k in p.weapons) if (WeaponDefs[k]) P.weapons[k] = { mag: p.weapons[k][0], reserve: p.weapons[k][1] };
     P.armor = p.armor || 0; Game.packages = p.packages || 0; Game.missions = p.missions || 0; Game.kills = p.kills || 0; P.cur = P.weapons[p.cur] ? p.cur : 'fists'; P.weaponKey = P.cur; P.human.setWeapon(P.cur); P.hp = 100;
     RP.load(p.rp); Fashion.load(p.look); if (p.pos) { P.place(p.pos[0], p.pos[1], P.h); Cam.yaw = P.h; } RP.spawnNew();
     this.online = true; Atmos.daySec = this.server.daySec || 1200; try { $('sTime').disabled = true; } catch (e) { } this.applyWorld(this.world, true);
@@ -9215,7 +9215,6 @@ const Net = {
       case 'txs': this.onTaxi(m); break;
       case 'txf': this.fareDue = m; break;
       case 'txpaid': this.hold = 0; this.resync = false; Game.money = Math.max(0, Game.money - (m.cash | 0)); Game.bank = Math.max(0, (Game.bank || 0) - (m.bank | 0)); if (m.n > 0) { Game.notify('🚕 จ่ายค่าโดยสาร ' + fmtM(m.n) + ' ให้ ' + m.drv + (m.n < m.fare ? ' (เงินไม่พอ — ค่าโดยสารเต็ม ' + fmtM(m.fare) + ')' : ''), 'cash'); this.addChat({ sys: 1, m: '🚕 จ่ายค่าโดยสาร ' + fmtM(m.n) + ' ให้ ' + m.drv }); } RP.bankRefresh(); break;
-      case 'daily': this.dailyInfo = m; if (m.ok) this.addChat({ sys: 1, m: '🎁 รางวัลล็อกอินรายวัน วันที่ ' + m.s + ' ติดต่อกัน: ' + fmtM(m.n) + ' · พรุ่งนี้ ' + fmtM(m.next) }); else if (m.why) this.addChat({ sys: 1, m: '🎁 รับรางวัลรายวันไม่ได้: ' + m.why }); RP.rankRefresh(); break;
       case 'lb': this.lbData = m; RP.rankRefresh(); break;
       case 'pend': case 'payok': case 'payerr': case 'claimed': case 'bank': this.onBankMsg(m); break;
       case 'rq': { const pr = this.pendingRide; this.pendingRide = null; const P = Game.player; if (!m.ok) { Game.notify(m.m || 'ขึ้นรถไม่ได้', 'info'); break; } const rp = this.players.get(m.o), car = rp && rp.rcar; if (!pr || !car || P.car || P.ride || !P.alive) { this.send({ t: 'rx' }); break; } P.startRide(car, m.seat, m.n); break; }
@@ -9385,7 +9384,7 @@ const Net = {
     if (now - this.sendT >= NET_SEND) { this.sendT = now; const s = this.buildState(), str = JSON.stringify(s); if (str !== this.lastStr || now - this.lastSent > 0.35) { this.lastStr = str; this.lastSent = now; this.send(s); } } // wall-clock gated: low-fps machines still send on time
     // melee swing animation for the others
     const at = P.human.attackT; if (at >= 0 && this.lastAtk < 0 && !P.car) this.send({ t: 'fire', w: P.cur }); this.lastAtk = at;
-    this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 12; this.saveProfile(); } this.bankTick(); this.remoteAudio(dt); if (this.fareDue && !this.hold) { this.fareDue = null; this.hold = performance.now() + 6000; this.send({ t: 'tx', op: 'pay', p: this.profileObj() }); } if (!this.dailyDone && Game.player && Game.player.alive && !Game.over && (this.dailyT = (this.dailyT || 0) + dt) > 8) { this.dailyDone = true; this.send({ t: 'daily' }); }
+    this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 12; this.saveProfile(); } this.bankTick(); this.remoteAudio(dt); if (this.fareDue && !this.hold) { this.fareDue = null; this.hold = performance.now() + 6000; this.send({ t: 'tx', op: 'pay', p: this.profileObj() }); }
     // remote cars: ghosts / wrecks time out
     for (const [k, c] of this.cars) { if (c.ghostT > 0) { c.ghostT += dt; if (c.ghostT > 90) { c.dispose(); this.cars.delete(k); } } else if (c.wreck && c.wreckT > 0) { c.wreckT += dt; if (c.wreckT > 40) { c.dispose(); this.cars.delete(k); } } }
     // players that stopped sending
@@ -9856,16 +9855,15 @@ const RP = {
   taxiSig() { const T = Net.taxi; return JSON.stringify([T.st, !!T.duty, T.reqs, T.job]); },
   taxiMeterFill() { const e = document.getElementById('txMt'), m = Net.taxi.meter; if (e && m) e.textContent = fmtM(m.fare) + ' · ' + m.d + ' ม.'; },
   taxiRefresh() { if (!(RPUI.open && this.phoneApp === 'taxi')) return; if (this.taxiSig() !== this._txSig) RPUI.render(); else this.taxiMeterFill(); /* the list is only redrawn when it really changed, so a click on a button is never lost to a redraw */ },
-  // ================================================================ rank app: leaderboards + daily reward streak
+  // ================================================================ rank app: leaderboards
   rankApp(A) {
     if (!Net.online) { A.appendChild(hx('div', 'rpEmpty', 'ตารางอันดับใช้ได้เฉพาะตอนเล่นออนไลน์')); return; }
     this.rankTab = this.rankTab || 'w'; const tabs = hx('div', 'phTabs', ''); for (const [k, t] of [['w', '💰 รวยสุด'], ['k', '⚔️ นักล่า'], ['p', '⏱ ขยัน']]) { const b = hx('button', this.rankTab === k ? 'on' : '', t); b.onclick = () => { Sound.click(); this.rankTab = k; RPUI.render(); }; tabs.appendChild(b); }
-    A.appendChild(hx('div', 'phBkQ', '<span id="rkDl"></span>')); A.appendChild(tabs); A.appendChild(hx('div', 'phRk', '')); A.appendChild(hx('div', 'rpNote', '<span id="rkMe"></span>')); this.rankFill();
+    A.appendChild(tabs); A.appendChild(hx('div', 'phRk', '')); A.appendChild(hx('div', 'rpNote', '<span id="rkMe"></span>')); this.rankFill();
   },
   rankFill() {
-    const H = document.querySelector('.phRk'), L = Net.lbData; if (!H) return; const dl = document.getElementById('rkDl'), me = document.getElementById('rkMe');
+    const H = document.querySelector('.phRk'), L = Net.lbData; if (!H) return; const me = document.getElementById('rkMe');
     if (!L) { H.innerHTML = '<div class="rpEmpty">กำลังโหลด…</div>'; return; }
-    if (dl) { const s = (L.dl && L.dl.s) || 0; dl.textContent = '🎁 รางวัลรายวัน: ' + (s ? 'ติดต่อกัน ' + s + ' วัน · ' : 'ยังไม่ได้รับวันนี้ · ') + 'ครั้งถัดไป ' + fmtM(L.dl ? L.dl.next : 500); }
     const rows = L[this.rankTab] || [], fmt = r => this.rankTab === 'w' ? fmtM(r[1]) : this.rankTab === 'k' ? r[1] + ' ฆ่า / ' + r[2] + ' ตาย' : Math.floor(r[1] / 3600) + ' ชม. ' + Math.floor(r[1] % 3600 / 60) + ' นาที';
     H.innerHTML = rows.length ? rows.map((r, i) => '<div class="rpTick"><span>' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : '<b>' + (i + 1) + '</b>') + ' ' + escH(r[0]) + (r[r.length - 1] ? ' <small style="color:#6be08a">● ออนไลน์</small>' : '') + '</span><b>' + fmt(r) + '</b></div>').join('') : '<div class="rpEmpty">ยังไม่มีข้อมูล</div>';
     if (me) { const rk = L.me && L.me[this.rankTab]; me.textContent = rk ? 'อันดับของคุณ: #' + rk + ' จาก ' + L.n + ' คน' : 'คุณยังไม่ติดอันดับ (' + L.n + ' บัญชีในเซิร์ฟเวอร์)'; }

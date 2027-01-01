@@ -95,7 +95,7 @@ const VAULT_KEY = (() => {
 })();
 const vaultSign = body => crypto.createHmac('sha256', VAULT_KEY).update(body).digest('base64url');
 function vaultOf(u) {
-  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0, f: Array.isArray(u.fr) ? u.fr : [], bk: Array.isArray(u.bl) ? u.bl : [], dl: u.dl && u.dl.d > 0 ? { d: u.dl.d | 0, s: u.dl.s | 0 } : null })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
+  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0, f: Array.isArray(u.fr) ? u.fr : [], bk: Array.isArray(u.bl) ? u.bl : [] })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
 }
 function vaultRead(str, key) {
   if (typeof str !== 'string' || str.length < 20 || str.length > 60000) return null; const i = str.indexOf('.'); if (i < 1) return null;
@@ -106,7 +106,6 @@ function vaultRead(str, key) {
 function tryRestore(key, pass, vault, stamp) { // recreate a forgotten account from its signed snapshot (needs the right password, or a valid session token whose password-hash stamp matches)
   if (!vault || Store.get(key)) return null; const d = vaultRead(vault, key); if (!d) return null;
   const u = { name: d.n, salt: d.s, hash: d.h, created: d.c || Date.now(), lastLogin: Date.now(), profile: d.p, bank: d.b && typeof d.b.tokens === 'number' ? d.b : { t: Date.now(), tokens: 40000 }, giftDebt: d.g || 0, sus: d.u || 0, wEpoch: d.e | 0 };
-  if (d.dl && Number.isInteger(d.dl.d) && Number.isInteger(d.dl.s) && d.dl.d > 0 && d.dl.s > 0 && d.dl.s < 100000) u.dl = { d: d.dl.d, s: d.dl.s }; // daily-reward streak survives a wiped server disk
   if (d.x) u.xpBank = d.x; if (Array.isArray(d.f)) u.fr = d.f.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (Array.isArray(d.bk)) u.bl = d.bk.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (stamp) { if (String(u.hash).slice(0, 12) !== stamp) return null; } else if (!checkPw(u, pass)) return null;
   Store.db.users[key] = u; Store.mark(); Store.flush(); log('↺ account restored from vault', u.name); return u;
 }
@@ -553,16 +552,8 @@ function tpCmd(c, bring, arg) {
   return sys(bring ? '🌀 ดึง ' + t.name + ' มาหาคุณแล้ว' : '🌀 วาร์ปไปหา ' + t.name + ' แล้ว', c);
 }
 // ================================================================
-//  DAILY REWARD (Thai calendar day, streak of up to 7 days) and LEADERBOARDS (net worth / PvP kills / play time, cached 20 s)
+//  LEADERBOARDS (net worth / PvP kills / play time, cached 20 s)
 // ================================================================
-const DAILY = [500, 750, 1000, 1250, 1500, 1750, 3000], dayKey = t => Math.floor((t + 7 * 36e5) / 864e5);
-function dailyClaim(c) {
-  const u = c.u, now = Date.now(), day = dayKey(now), dl = u.dl || { d: 0, s: 0 }; if (now - (c.lastDl || 0) < 1500) return; c.lastDl = now;
-  if (dl.d === day) return send(c, { t: 'daily', ok: 0, s: dl.s, next: DAILY[dl.s % 7] });
-  const s = dl.d === day - 1 ? dl.s + 1 : 1, g = { k: 'money', n: DAILY[(s - 1) % 7] }, why = deliver(c, g, 'รางวัลล็อกอินรายวัน (วันที่ ' + s + ')', null);
-  if (why) return send(c, { t: 'daily', ok: 0, s: dl.s, next: g.n, why });
-  u.dl = { d: day, s }; Store.mark(); send(c, { t: 'daily', ok: 1, n: g.n, s, next: DAILY[s % 7] }); pushVault(c); log('* daily', c.name, '$' + g.n, 'streak', s);
-}
 let lbCache = null;
 function leaders() {
   const now = Date.now(); if (lbCache && now - lbCache.t < 20000) return lbCache;
@@ -573,7 +564,7 @@ function leaders() {
 }
 function lbSend(c) {
   if (Date.now() - (c.lastLb || 0) < 1500) return; c.lastLb = Date.now(); const L = leaders(), rk = a => { const i = a.findIndex(r => r.k === c.key); return i < 0 ? 0 : i + 1; };
-  send(c, { t: 'lb', n: L.n, w: L.w.slice(0, 10).map(r => [r.n, r.w, r.on]), k: L.k.slice(0, 10).map(r => [r.n, r.kl, r.d, r.on]), p: L.p.slice(0, 10).map(r => [r.n, r.p, r.on]), me: { w: rk(L.w), k: rk(L.k), p: rk(L.p) }, dl: { s: (c.u.dl && c.u.dl.d === dayKey(Date.now())) ? c.u.dl.s : 0, next: (c.u.dl && c.u.dl.d === dayKey(Date.now()) ? DAILY[c.u.dl.s % 7] : DAILY[(c.u.dl && c.u.dl.d === dayKey(Date.now()) - 1 ? c.u.dl.s : 0) % 7]) } });
+  send(c, { t: 'lb', n: L.n, w: L.w.slice(0, 10).map(r => [r.n, r.w, r.on]), k: L.k.slice(0, 10).map(r => [r.n, r.kl, r.d, r.on]), p: L.p.slice(0, 10).map(r => [r.n, r.p, r.on]), me: { w: rk(L.w), k: rk(L.k), p: rk(L.p) } });
 }
 function finite(a, n) { if (!Array.isArray(a) || a.length < n || a.length > 24) return false; for (let i = 0; i < n; i++) if (typeof a[i] !== 'number' || !isFinite(a[i])) return false; return true; }
 
@@ -744,7 +735,6 @@ function onMessage(c, raw) {
     case 'look': { if (now - (c.lastLook || 0) < 400) return; c.lastLook = now; const before = JSON.stringify(lookPub(c.u.profile.look)); sanitizeProfile(c.u, m.p); const lk = lookPub(c.u.profile.look); if (JSON.stringify(lk) !== before) { bcast({ t: 'look', id: c.id, lk }); rosterDirty = true; } break; }
     case 'claim': payClaim(c, m); break;
     case 'bank': bankInfo(c); break;
-    case 'daily': dailyClaim(c); break;
     case 'tx': taxiMsg(c, m); break;
     case 'lb': lbSend(c); break;
     case 'bye': { c.ws.close(); break; }
