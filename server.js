@@ -95,7 +95,7 @@ const VAULT_KEY = (() => {
 })();
 const vaultSign = body => crypto.createHmac('sha256', VAULT_KEY).update(body).digest('base64url');
 function vaultOf(u) {
-  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0, f: Array.isArray(u.fr) ? u.fr : [], bk: Array.isArray(u.bl) ? u.bl : [] })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
+  try { const body = Buffer.from(JSON.stringify({ v: 1, n: u.name, s: u.salt, h: u.hash, c: u.created, t: Date.now(), p: u.profile, b: u.bank, g: u.giftDebt || 0, x: u.xpBank || null, u: u.sus || 0, e: u.wEpoch | 0, f: Array.isArray(u.fr) ? u.fr : [], bk: Array.isArray(u.bl) ? u.bl : [], dl: u.dl && u.dl.d > 0 ? { d: u.dl.d | 0, s: u.dl.s | 0 } : null })).toString('base64url'); return body + '.' + vaultSign(body); } catch (e) { return ''; }
 }
 function vaultRead(str, key) {
   if (typeof str !== 'string' || str.length < 20 || str.length > 60000) return null; const i = str.indexOf('.'); if (i < 1) return null;
@@ -106,6 +106,7 @@ function vaultRead(str, key) {
 function tryRestore(key, pass, vault, stamp) { // recreate a forgotten account from its signed snapshot (needs the right password, or a valid session token whose password-hash stamp matches)
   if (!vault || Store.get(key)) return null; const d = vaultRead(vault, key); if (!d) return null;
   const u = { name: d.n, salt: d.s, hash: d.h, created: d.c || Date.now(), lastLogin: Date.now(), profile: d.p, bank: d.b && typeof d.b.tokens === 'number' ? d.b : { t: Date.now(), tokens: 40000 }, giftDebt: d.g || 0, sus: d.u || 0, wEpoch: d.e | 0 };
+  if (d.dl && Number.isInteger(d.dl.d) && Number.isInteger(d.dl.s) && d.dl.d > 0 && d.dl.s > 0 && d.dl.s < 100000) u.dl = { d: d.dl.d, s: d.dl.s }; // daily-reward streak survives a wiped server disk
   if (d.x) u.xpBank = d.x; if (Array.isArray(d.f)) u.fr = d.f.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (Array.isArray(d.bk)) u.bl = d.bk.filter(k => typeof k === 'string' && k.length < 40).slice(0, 50); if (stamp) { if (String(u.hash).slice(0, 12) !== stamp) return null; } else if (!checkPw(u, pass)) return null;
   Store.db.users[key] = u; Store.mark(); Store.flush(); log('↺ account restored from vault', u.name); return u;
 }
@@ -560,7 +561,7 @@ function dailyClaim(c) {
   if (dl.d === day) return send(c, { t: 'daily', ok: 0, s: dl.s, next: DAILY[dl.s % 7] });
   const s = dl.d === day - 1 ? dl.s + 1 : 1, g = { k: 'money', n: DAILY[(s - 1) % 7] }, why = deliver(c, g, 'รางวัลล็อกอินรายวัน (วันที่ ' + s + ')', null);
   if (why) return send(c, { t: 'daily', ok: 0, s: dl.s, next: g.n, why });
-  u.dl = { d: day, s }; Store.mark(); send(c, { t: 'daily', ok: 1, n: g.n, s, next: DAILY[s % 7] }); log('* daily', c.name, '$' + g.n, 'streak', s);
+  u.dl = { d: day, s }; Store.mark(); send(c, { t: 'daily', ok: 1, n: g.n, s, next: DAILY[s % 7] }); pushVault(c); log('* daily', c.name, '$' + g.n, 'streak', s);
 }
 let lbCache = null;
 function leaders() {
