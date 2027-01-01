@@ -5855,14 +5855,14 @@ function baseHeight(x, z, ld) {
     [ent(DS, 'S'), [ent(DS, 'S')[0], ent(DS, 'S')[1] + 80], [790, 260], [700, 330], [520, 380]],
     [ent(HC, 'S'), lead(HC, 'S'), [-606, 370], [-585, 440], [-650, 454.4], [-720, 469.6], [-790, 482.4], [-850, 495], [MIL.x1, MIL.z]], // HILLCREST -> bridge -> base gate
   ];
-  // curved boulevards cutting through the grid: a ring road around downtown + two curved radial avenues
+  // (no longer drawn as roads: they doubled the town's own streets. Their curves now only decide which blocks become parks) curved boulevards cutting through the grid: a ring road around downtown + two curved radial avenues
   TerrainG.blvd = [];
   { const rr = th => 208 + 22 * Math.sin(2 * th + 0.8) + 12 * Math.sin(3 * th), ring = [];
     for (let a = -20; a <= 380; a += 20) { const th = a * Math.PI / 180, r = rr(th); ring.push([Math.cos(th) * r, Math.sin(th) * r]); }
-    ring.blvd = true; defs.push(ring);
+    ring.blvd = true; ring.ghost = true; defs.push(ring);
     for (const [a0, bend] of [[200, 1], [338, -1]]) { const th = a0 * Math.PI / 180, pts = [[Math.cos(th) * rr(th), Math.sin(th) * rr(th)]];
       for (let k = 1; k <= 4; k++) { const t2 = th + bend * 0.11 * Math.sin(k * 1.3), r = rr(th) + k * 42; pts.push([Math.cos(t2) * r, Math.sin(t2) * r]); }
-      pts.blvd = true; pts.spur = true; defs.push(pts); } }
+      pts.blvd = true; pts.spur = true; pts.ghost = true; defs.push(pts); } }
   // curved suburban lanes: a few winding roads leave the edge of the (irregular) built-up area and end in cul-de-sacs lined with houses
   // countryside work sites of the RP jobs (07e_rpworld buildSites): suburban lanes must not run through them
   const SITE_XZ = [[432, 292], [478, 112], [-150, -442], [-548, 368], [-80, -800], [-230, 790], [1090, 10], [970, 100], [1060, 130], [970, 220]];
@@ -5898,6 +5898,7 @@ function baseHeight(x, z, ld) {
     for (let s = 1; s < P.length - 2; s++) { const len = Math.hypot(P[s + 1][0] - P[s][0], P[s + 1][1] - P[s][1]), n = Math.ceil(len / 7); for (let q = 0; q < n; q++) path.push(cr(P[s - 1], P[s], P[s + 1], P[s + 2], q / n)); }
     path.push(pts[pts.length - 1]);
     let cut = path.length; for (let q = 0; q < path.length; q++) if (gsample(L, path[q][0], path[q][1]) < 40 && bridgeDist(path[q][0], path[q][1]) > 80) { cut = q; break; } path.length = cut; if (path.length < (pts.acc ? 3 : 6)) continue;
+    if (pts.ghost) { TerrainG.blvd.push({ pts: path }); continue; }
     if (pts.spur) for (let q = 4; q < path.length; q++) if (cityD(path[q][0], path[q][1]) > 2) { path.length = q + 1; break; } // avenues end on the town's outer road, not in a field
     if (pts.acc) { let ok = true; for (let q = 1; q < path.length && ok; q++) { const x = path[q][0], z = path[q][1]; if (Math.abs(gsample(H, x, z) - gsample(H, path[q - 1][0], path[q - 1][1])) / 7 > 0.2 || landW(x, z) < 15 || (cityD(x, z) < 10 && q < path.length - 6) || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60)) ok = false; }
       const e = path[path.length - 1]; for (let q = 0; q < path.length - 6 && ok; q++) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - path[q][0], r.pts[w][1] - path[q][1]) < 16 && Math.hypot(e[0] - path[q][0], e[1] - path[q][1]) > 30) { ok = false; break; } if (!ok) break; }
@@ -6031,15 +6032,6 @@ function buildOuterWorld() {
         const dE = Math.hypot(x - e[0], z - e[1]), ye = Math.max(gtri(TerrainG.H, e[0], e[1]) - 0.01, 0.02); pos2.push(x, Math.max(gt, 0.02) + 0.05, z); nor2.push(0, 1, 0); uv2.push((ac + 13) / 26, 1 - j / NV); void dE; void ye; }
       for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const A = base + j * (NU + 1) + i, Bq = A + 1, C = A + NU + 1, D = C + 1; idx2.push(A, Bq, C, Bq, D, C); } }
     if (idx2.length) { const gj = new THREE.BufferGeometry(); gj.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3)); gj.setAttribute('normal', new THREE.Float32BufferAttribute(nor2, 3)); gj.setAttribute('uv', new THREE.Float32BufferAttribute(uv2, 2)); gj.setIndex(idx2); const mj = new THREE.Mesh(gj, CityMat.jct); mj.receiveShadow = true; mj.frustumCulled = false; scene.add(mj); TerrainG.jctMesh = mj; } }
-  // boulevards cross the town's streets mid-block: re-pave each crossing as one plain junction (no centre lines running through each other)
-  { const pos3 = [], nor3 = [], uv3 = [], idx3 = [], segs = []; for (let i = 0; i <= CITY_N; i++) for (let j = 0; j <= CITY_N; j++) { if (CityMask.edge(i, j, 0)) segs.push([roadC(i), roadC(j), roadC(i), roadC(j + 1)]); if (CityMask.edge(i, j, 1)) segs.push([roadC(i), roadC(j), roadC(i + 1), roadC(j)]); }
-    const seen = [];
-    for (const b of TerrainG.blvd) for (let q = 0; q + 1 < b.pts.length; q++) { const [x1, z1] = b.pts[q], [x2, z2] = b.pts[q + 1];
-      for (const [ax, az, bx, bz] of segs) { const d1x = x2 - x1, d1z = z2 - z1, d2x = bx - ax, d2z = bz - az, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-6) continue; const t = ((ax - x1) * d2z - (az - z1) * d2x) / den, u = ((ax - x1) * d1z - (az - z1) * d1x) / den; if (t < 0 || t >= 1 || u < 0 || u > 1) continue;
-        const X = x1 + d1x * t, Z = z1 + d1z * t; let nodeNear = false; for (const [i, j] of CityMask.nodes) if (Math.hypot(X - roadC(i), Z - roadC(j)) < 16) { nodeNear = true; break; } if (nodeNear || seen.some(c => Math.hypot(c[0] - X, c[1] - Z) < 12)) continue; seen.push([X, Z]);
-        const base = pos3.length / 3, SEG = 20, R = 10.5; pos3.push(X, 0.05, Z); nor3.push(0, 1, 0); uv3.push(0.5, 0.5); for (let k = 0; k < SEG; k++) { const th = k / SEG * Math.PI * 2; pos3.push(X + Math.cos(th) * R, 0.05, Z + Math.sin(th) * R); nor3.push(0, 1, 0); uv3.push((X + Math.cos(th) * R) / 16, (Z + Math.sin(th) * R) / 16); } uv3[base * 2] = X / 16; uv3[base * 2 + 1] = Z / 16;
-        for (let k = 0; k < SEG; k++) idx3.push(base, base + 1 + (k + 1) % SEG, base + 1 + k); } }
-    if (idx3.length) { const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3)); gc.setAttribute('normal', new THREE.Float32BufferAttribute(nor3, 3)); gc.setAttribute('uv', new THREE.Float32BufferAttribute(uv3, 2)); gc.setIndex(idx3); const mc = new THREE.Mesh(gc, CityMat.plain); mc.material.side = THREE.DoubleSide; mc.receiveShadow = true; mc.frustumCulled = false; scene.add(mc); TerrainG.crossCount = seen.length; } }
   // bridges: one continuous concrete deck (fascia + shoulders + underside), low barrier rails that taper in from the shore, pillars, pylons
   { const pyl = [], pil = [], conc = [], rail = [];
     const quad = (arr, A, B, C, D) => { arr.push(...A, ...B, ...C, ...A, ...C, ...D); };
@@ -12597,7 +12589,7 @@ function buildMapImage() {
     if (b.type === 'tower' || b.type === 'down' || b.type === 'mid') { cg.fillStyle = '#00000022'; cg.fillRect(x0 + w * 0.14, z0 + w * 0.14, w * 0.72, w * 0.72); }
     if (b.type === 'houses') { cg.fillStyle = '#00000018'; for (let a = 0; a < 3; a++) for (let q = 0; q < 3; q++) cg.fillRect(x0 + w * (0.1 + a * 0.3), z0 + w * (0.1 + q * 0.3), w * 0.2, w * 0.2); }
     cg.strokeStyle = '#6b685c'; cg.lineWidth = 1.2; cg.strokeRect(x0 + 0.5, z0 + 0.5, w - 1, w - 1); }
-  for (const pass of [0, 1]) for (const b of TerrainG.blvd) { cg.strokeStyle = pass ? '#ece9de' : '#6b685c'; cg.lineWidth = (pass ? ROAD - 3 : ROAD + 1) * kc; cg.lineJoin = 'round'; cg.lineCap = 'round'; cg.beginPath(); b.pts.forEach((p, q) => q ? cg.lineTo(Xc(p[0]), Zc(p[1])) : cg.moveTo(Xc(p[0]), Zc(p[1]))); cg.stroke(); }
+  for (const pass of [0, 1]) for (const b of []) { cg.strokeStyle = pass ? '#ece9de' : '#6b685c'; cg.lineWidth = (pass ? ROAD - 3 : ROAD + 1) * kc; cg.lineJoin = 'round'; cg.lineCap = 'round'; cg.beginPath(); b.pts.forEach((p, q) => q ? cg.lineTo(Xc(p[0]), Zc(p[1])) : cg.moveTo(Xc(p[0]), Zc(p[1]))); cg.stroke(); }
   g.drawImage(cc, X(Mc), Z(Mc), 2 * Mc * k, 2 * Mc * k);
   MapImg.built = true;
 }
