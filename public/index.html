@@ -5825,7 +5825,7 @@ function baseHeight(x, z, ld) {
     ring.blvd = true; defs.push(ring);
     for (const [a0, bend] of [[200, 1], [338, -1]]) { const th = a0 * Math.PI / 180, pts = [[Math.cos(th) * rr(th), Math.sin(th) * rr(th)]];
       for (let k = 1; k <= 4; k++) { const t2 = th + bend * 0.11 * Math.sin(k * 1.3), r = rr(th) + k * 42; pts.push([Math.cos(t2) * r, Math.sin(t2) * r]); }
-      pts.blvd = true; defs.push(pts); } }
+      pts.blvd = true; pts.spur = true; defs.push(pts); } }
   // curved suburban lanes: a few winding roads leave the edge of the (irregular) built-up area and end in cul-de-sacs lined with houses
   // countryside work sites of the RP jobs (07e_rpworld buildSites): suburban lanes must not run through them
   const SITE_XZ = [[432, 292], [478, 112], [-150, -442], [-548, 368], [-80, -800], [-230, 790], [1090, 10], [970, 100], [1060, 130], [970, 220]];
@@ -5836,10 +5836,14 @@ function baseHeight(x, z, ld) {
       cand.push({ i, j, dx, dz, x, z, a: Math.atan2(z, x) }); } }
     cand.sort((a, b) => a.a - b.a); const want = 9, picked = [];
     for (let k = 0; k < want && cand.length; k++) { const c = cand[Math.floor((k + rs() * 0.8) / want * cand.length) % cand.length]; if (picked.every(q => Math.hypot(q.x - c.x, q.z - c.z) > 120)) picked.push(c); }
+    // the drag-strip access: the lane leaving the north-west corner of town runs straight west to the strip's entrance road (x=-368, z=-300)
+    const DG = cand.find(q => q.i === 2 && q.j === 1 && q.dx === -1 && q.dz === 0);
+    if (DG) { for (let q = picked.length - 1; q >= 0; q--) if (picked[q] !== DG && Math.hypot(picked[q].x - DG.x, picked[q].z - DG.z) <= 120) picked.splice(q, 1); if (!picked.includes(DG)) picked.push(DG); }
     for (const c of picked) {
       let a = Math.atan2(c.dz, c.dx), sg = rs() < 0.5 ? -1 : 1; const pts = [[c.x - c.dx * 6, c.z - c.dz * 6], [c.x + c.dx * 45, c.z + c.dz * 45]]; let px = pts[1][0], pz = pts[1][1];
       const nseg = 5 + Math.floor(rs() * 3), sCurve = rs() < 0.4;
       for (let k = 0; k < nseg; k++) { a += sg * (0.32 + rs() * 0.2); if (sCurve && k === 2) sg = -sg; const L = 42 + rs() * 26; px += Math.cos(a) * L; pz += Math.sin(a) * L; pts.push([px, pz]); }
+      if (c === DG) { pts.length = 0; pts.push([c.x + 6, c.z], [c.x - 40, c.z], [c.x - 90, c.z], [-364, c.z]); pts.drag = true; pts.joined = true; }
       pts.sub = true; defs.push(pts);
     } }
   const cr = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return [0, 1].map(k => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)); };
@@ -5848,6 +5852,7 @@ function baseHeight(x, z, ld) {
     for (let s = 1; s < P.length - 2; s++) { const len = Math.hypot(P[s + 1][0] - P[s][0], P[s + 1][1] - P[s][1]), n = Math.ceil(len / 7); for (let q = 0; q < n; q++) path.push(cr(P[s - 1], P[s], P[s + 1], P[s + 2], q / n)); }
     path.push(pts[pts.length - 1]);
     let cut = path.length; for (let q = 0; q < path.length; q++) if (gsample(L, path[q][0], path[q][1]) < 40 && bridgeDist(path[q][0], path[q][1]) > 80) { cut = q; break; } path.length = cut; if (path.length < 6) continue;
+    if (pts.spur) for (let q = 4; q < path.length; q++) if (cityD(path[q][0], path[q][1]) > 2) { path.length = q + 1; break; } // avenues end on the town's outer road, not in a field
     if (pts.sub) { // lanes stop at steep ground, other roads, the drag strip and the town itself
       let stop = path.length; for (let q = 6; q < path.length; q++) { const x = path[q][0], z = path[q][1], hq = gsample(H, x, z), hp = gsample(H, path[q - 1][0], path[q - 1][1]);
         let bad = Math.abs(hq - hp) / 7 > 0.2 || cityD(x, z) < 20 || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60) || landW(x, z) < 70 || SITE_XZ.some(t => Math.hypot(x - t[0], z - t[1]) < 50);
@@ -5857,6 +5862,15 @@ function baseHeight(x, z, ld) {
       if (pts.hit) { // the lane ran into another road: carry it on and join it with a T-junction instead of leaving a stub 30 m short
         let e = path[path.length - 1], tgt = pts.hit, bd = 1e9; for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const d = Math.hypot(r.pts[w][0] - e[0], r.pts[w][1] - e[1]); if (d < bd) { bd = d; tgt = r.pts[w]; } }
         if (bd < 60) { const n = Math.max(1, Math.round((bd - 5.5) / 6)); for (let k = 1; k <= n; k++) { const f = k / n * (bd - 5.5) / bd; path.push([e[0] + (tgt[0] - e[0]) * f, e[1] + (tgt[1] - e[1]) * f]); } pts.joined = true; } }
+      if (pts.sub && !pts.joined && !pts.drag) { // still a dead end: if another road lies ahead within ~130 m, bend the lane on and T-join it
+        const e = path[path.length - 1], pr = path[path.length - 4], hl = Math.hypot(e[0] - pr[0], e[1] - pr[1]) || 1, hx = (e[0] - pr[0]) / hl, hz = (e[1] - pr[1]) / hl; let bt = null, bdd = 1e9;
+        for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const vx = r.pts[w][0] - e[0], vz = r.pts[w][1] - e[1], dd = Math.hypot(vx, vz); if (dd < 45 || dd > 130 || dd >= bdd) continue; if ((vx * hx + vz * hz) / dd > 0.77) { bdd = dd; bt = r.pts[w]; } }
+        if (bt) { const vx = bt[0] - e[0], vz = bt[1] - e[1], dd = Math.hypot(vx, vz), ux = vx / dd, uz = vz / dd, P2 = [bt[0] - ux * 5.5, bt[1] - uz * 5.5], C = [e[0] + hx * dd * 0.5, e[1] + hz * dd * 0.5], n = Math.ceil(dd / 7), ext = []; let ok = true, lx = e[0], lz = e[1];
+          for (let k = 1; k <= n; k++) { const t = k / n, m = 1 - t, x = m * m * e[0] + 2 * m * t * C[0] + t * t * P2[0], z = m * m * e[1] + 2 * m * t * C[1] + t * t * P2[1];
+            if (Math.abs(gsample(H, x, z) - gsample(H, lx, lz)) / 7 > 0.2 || (landW(x, z) < 25 && Math.hypot(x - bt[0], z - bt[1]) > 30) || cityD(x, z) < 10 || SITE_XZ.some(q => Math.hypot(x - q[0], z - q[1]) < 50) || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60)) { ok = false; break; }
+            if (Math.hypot(x - bt[0], z - bt[1]) > 25) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - x, r.pts[w][1] - z) < 20) { ok = false; break; } if (!ok) break; }
+            if (!ok) break; ext.push([x, z]); lx = x; lz = z; }
+          if (ok) { for (const q of ext) path.push(q); pts.joined = true; } } }
       pts.sub && !pts.joined && (pts.bulb = true); }
     let ys = path.map(p => gsample(H, p[0], p[1])); for (let pass = 0; pass < 3; pass++) ys = ys.map((_, q) => { let s = 0, c = 0; for (let w = -9; w <= 9; w++) { const k = q + w; if (k >= 0 && k < ys.length) { s += ys[k]; c++; } } return s / c; });
     ys = ys.map((y, q) => y * smooth(0, 140, cityD(path[q][0], path[q][1]) - 36)); 
