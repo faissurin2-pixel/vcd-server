@@ -5812,7 +5812,7 @@ function baseHeight(x, z, ld) {
   const defs = [
     [...out(E, 0, 1, 0), [480, -60], [545, -100], lead(DS, 'W'), ent(DS, 'W')],
     [...out(0, -E, 0, -1), [92, -520], lead(RS, 'S'), ent(RS, 'S')],
-    [...out(-E, roadC(12), -1, 0), [-440, 374], [-492, 330], [-520, 262], [-512, 205], lead(HC, 'E'), ent(HC, 'E')], // leaves the city by its north-east corner so the drag strip (x=-432, z -312..320) is not cut by the highway
+    [...out(-E, roadC(12), -1, 0), [-492, 330], [-520, 262], [-512, 205], lead(HC, 'E'), ent(HC, 'E')], // leaves the city by its north-east corner so the drag strip (x=-432, z -312..320) is not cut by the highway
     [[0, E - 6], [0, 430], lead(PB, 'N'), ent(PB, 'N')],
     [...out(E, roadC(9), 1, 0), [E + 120, 250], [520, 380], [330, 560], lead(PB, 'E'), ent(PB, 'E')],
     [ent(DS, 'S'), [ent(DS, 'S')[0], ent(DS, 'S')[1] + 80], [790, 260], [700, 330], [520, 380]],
@@ -5847,12 +5847,24 @@ function baseHeight(x, z, ld) {
       pts.sub = true; defs.push(pts);
     } }
   const cr = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return [0, 1].map(k => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)); };
+  defs.push(Object.assign([[0, 0], [0, 0]], { siteGen: true }));
+  const TOWN_EDGE = []; for (const t of TOWNS) { for (let x = t.x0; x <= t.x1; x += 22) TOWN_EDGE.push([x, t.z0], [x, t.z1]); for (let z = t.z0; z <= t.z1; z += 22) TOWN_EDGE.push([t.x0, z], [t.x1, z]); }
   for (const pts of defs) {
+    if (pts.siteGen) { // every work site gets a short access road to the nearest road (or town edge) so nothing sits in the middle of nowhere
+      for (const t of SITE_XZ) { let bt = null, bd = 1e9; const all = []; for (const r of TerrainG.roads) for (const q of r.pts) all.push(q); for (const q of TOWN_EDGE) all.push(q);
+        for (const q of all) { const d = Math.hypot(q[0] - t[0], q[1] - t[1]); if (d < bd) { bd = d; bt = q; } }
+        if (bd < 75 || bd > 260) continue; const ux = (bt[0] - t[0]) / bd, uz = (bt[1] - t[1]) / bd, nx = -uz, nz = ux, L = bd - 43 - 5.5, k = Math.max(2, Math.round(L / 45)), ps = [[t[0] + ux * 43, t[1] + uz * 43]];
+        for (let i = 1; i < k; i++) { const f = i / k, bend = Math.sin(f * Math.PI) * L * 0.07; ps.push([t[0] + ux * (43 + L * f) + nx * bend, t[1] + uz * (43 + L * f) + nz * bend]); }
+        ps.push([bt[0] - ux * 5.5, bt[1] - uz * 5.5]); ps.acc = true; defs.push(ps); }
+      continue; }
     const P = [pts[0], ...pts, pts[pts.length - 1]], path = [];
     for (let s = 1; s < P.length - 2; s++) { const len = Math.hypot(P[s + 1][0] - P[s][0], P[s + 1][1] - P[s][1]), n = Math.ceil(len / 7); for (let q = 0; q < n; q++) path.push(cr(P[s - 1], P[s], P[s + 1], P[s + 2], q / n)); }
     path.push(pts[pts.length - 1]);
-    let cut = path.length; for (let q = 0; q < path.length; q++) if (gsample(L, path[q][0], path[q][1]) < 40 && bridgeDist(path[q][0], path[q][1]) > 80) { cut = q; break; } path.length = cut; if (path.length < 6) continue;
+    let cut = path.length; for (let q = 0; q < path.length; q++) if (gsample(L, path[q][0], path[q][1]) < 40 && bridgeDist(path[q][0], path[q][1]) > 80) { cut = q; break; } path.length = cut; if (path.length < (pts.acc ? 3 : 6)) continue;
     if (pts.spur) for (let q = 4; q < path.length; q++) if (cityD(path[q][0], path[q][1]) > 2) { path.length = q + 1; break; } // avenues end on the town's outer road, not in a field
+    if (pts.acc) { let ok = true; for (let q = 1; q < path.length && ok; q++) { const x = path[q][0], z = path[q][1]; if (Math.abs(gsample(H, x, z) - gsample(H, path[q - 1][0], path[q - 1][1])) / 7 > 0.2 || landW(x, z) < 15 || (cityD(x, z) < 10 && q < path.length - 6) || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60)) ok = false; }
+      const e = path[path.length - 1]; for (let q = 0; q < path.length - 6 && ok; q++) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - path[q][0], r.pts[w][1] - path[q][1]) < 16 && Math.hypot(e[0] - path[q][0], e[1] - path[q][1]) > 30) { ok = false; break; } if (!ok) break; }
+      if (!ok) continue; }
     if (pts.sub) { // lanes stop at steep ground, other roads, the drag strip and the town itself
       let stop = path.length; for (let q = 6; q < path.length; q++) { const x = path[q][0], z = path[q][1], hq = gsample(H, x, z), hp = gsample(H, path[q - 1][0], path[q - 1][1]);
         let bad = Math.abs(hq - hp) / 7 > 0.2 || cityD(x, z) < 20 || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60) || landW(x, z) < 70 || SITE_XZ.some(t => Math.hypot(x - t[0], z - t[1]) < 50);
@@ -5864,10 +5876,10 @@ function baseHeight(x, z, ld) {
         if (bd < 60) { const n = Math.max(1, Math.round((bd - 5.5) / 6)); for (let k = 1; k <= n; k++) { const f = k / n * (bd - 5.5) / bd; path.push([e[0] + (tgt[0] - e[0]) * f, e[1] + (tgt[1] - e[1]) * f]); } pts.joined = true; } }
       if (pts.sub && !pts.joined && !pts.drag) { // still a dead end: if another road lies ahead within ~130 m, bend the lane on and T-join it
         const e = path[path.length - 1], pr = path[path.length - 4], hl = Math.hypot(e[0] - pr[0], e[1] - pr[1]) || 1, hx = (e[0] - pr[0]) / hl, hz = (e[1] - pr[1]) / hl; let bt = null, bdd = 1e9;
-        for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const vx = r.pts[w][0] - e[0], vz = r.pts[w][1] - e[1], dd = Math.hypot(vx, vz); if (dd < 45 || dd > 130 || dd >= bdd) continue; if ((vx * hx + vz * hz) / dd > 0.77) { bdd = dd; bt = r.pts[w]; } }
+        for (const r of TerrainG.roads) for (let w = 0; w < r.pts.length; w++) { const vx = r.pts[w][0] - e[0], vz = r.pts[w][1] - e[1], dd = Math.hypot(vx, vz); const cs = (vx * hx + vz * hz) / dd; if (dd < 45 || dd > 230 || cs < 0.42 || dd * (2 - cs) >= bdd) continue; bdd = dd * (2 - cs); bt = r.pts[w]; }
         if (bt) { const vx = bt[0] - e[0], vz = bt[1] - e[1], dd = Math.hypot(vx, vz), ux = vx / dd, uz = vz / dd, P2 = [bt[0] - ux * 5.5, bt[1] - uz * 5.5], C = [e[0] + hx * dd * 0.5, e[1] + hz * dd * 0.5], n = Math.ceil(dd / 7), ext = []; let ok = true, lx = e[0], lz = e[1];
           for (let k = 1; k <= n; k++) { const t = k / n, m = 1 - t, x = m * m * e[0] + 2 * m * t * C[0] + t * t * P2[0], z = m * m * e[1] + 2 * m * t * C[1] + t * t * P2[1];
-            if (Math.abs(gsample(H, x, z) - gsample(H, lx, lz)) / 7 > 0.2 || (landW(x, z) < 25 && Math.hypot(x - bt[0], z - bt[1]) > 30) || cityD(x, z) < 10 || SITE_XZ.some(q => Math.hypot(x - q[0], z - q[1]) < 50) || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60)) { ok = false; break; }
+            if (Math.abs(gsample(H, x, z) - gsample(H, lx, lz)) / 7 > 0.2 || (landW(x, z) < 15 && Math.hypot(x - bt[0], z - bt[1]) > 30) || cityD(x, z) < 4 || SITE_XZ.some(q => Math.hypot(x - q[0], z - q[1]) < 50) || (x > DRAG.xc - 70 && x < DRAG.xc + 60 && z > DRAG.z0 - 60 && z < DRAG.z1 + 60)) { ok = false; break; }
             if (Math.hypot(x - bt[0], z - bt[1]) > 25) for (const r of TerrainG.roads) { for (let w = 0; w < r.pts.length; w++) if (Math.hypot(r.pts[w][0] - x, r.pts[w][1] - z) < 20) { ok = false; break; } if (!ok) break; }
             if (!ok) break; ext.push([x, z]); lx = x; lz = z; }
           if (ok) { for (const q of ext) path.push(q); pts.joined = true; } } }
