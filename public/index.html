@@ -6400,7 +6400,12 @@ function updateAtmos(dt, focus) {
   CityMat.facade.emissiveIntensity = nf * 1.5; StaticGlow.mat.uniforms.night.value = nf; CityMat.pool.opacity = nf * 0.75;
   { // wet-road sheen: kept gentle (and off in lite mode / at night) so rain never washes the asphalt texture out to a flat pale sheet
     const sheen = Settings.lite ? 0 : A.wet, rough = lerp(0.93, 0.55, sheen), met = sheen * 0.1, envI = lerp(0.9, 0.7, sheen) * lerp(0.2, 1, clamp(A.dayF, 0, 1));
-    for (const m of [CityMat.road, CityMat.inter, CityMat.jct, CityMat.plain]) { m.roughness = rough; m.metalness = met; m.envMapIntensity = envI; }
+    const glow = 1.7 * clamp(A.nightF, 0, 1); // night visibility: asphalt keeps a faint self-lit version of its own texture so lane markings stay readable without reflections or headlights
+    for (const m of [CityMat.road, CityMat.inter, CityMat.jct, CityMat.plain]) {
+      m.roughness = rough; m.metalness = met; m.envMapIntensity = envI;
+      if (m.map && !m.emissiveMap) { m.emissiveMap = m.map; m.needsUpdate = true; }
+      m.emissive.setScalar(glow);
+    }
   }
   const tint = lerp(0.3, 1.0, wDay + wDusk * 0.6); SmokeFX.mat.uniforms.tint.value.set(tint, tint, tint * 1.04);
   // sky follows camera
