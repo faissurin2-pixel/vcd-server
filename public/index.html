@@ -6391,8 +6391,10 @@ function updateAtmos(dt, focus) {
   // city lighting switches (lamps on when dark)
   const nf = clamp(1 - smooth(-0.06, 0.14, e) + A.rain * 0.35 * (1 - wNight), 0, 1); A.lampF = nf;
   CityMat.facade.emissiveIntensity = nf * 1.5; StaticGlow.mat.uniforms.night.value = nf; CityMat.pool.opacity = nf * 0.75;
-  const wet = A.wet; CityMat.road.roughness = lerp(0.93, 0.38, wet); CityMat.road.metalness = wet * 0.28; CityMat.inter.roughness = CityMat.road.roughness; CityMat.inter.metalness = CityMat.road.metalness; CityMat.jct.roughness = CityMat.road.roughness; CityMat.jct.metalness = CityMat.road.metalness; CityMat.plain.roughness = CityMat.road.roughness; CityMat.plain.metalness = CityMat.road.metalness;
-  CityMat.road.envMapIntensity = CityMat.inter.envMapIntensity = lerp(0.9, 1.5, wet);
+  { // wet-road sheen: kept gentle (and off in lite mode / at night) so rain never washes the asphalt texture out to a flat pale sheet
+    const sheen = Settings.lite ? 0 : A.wet, rough = lerp(0.93, 0.55, sheen), met = sheen * 0.1, envI = lerp(0.9, 0.7, sheen) * lerp(0.2, 1, clamp(A.dayF, 0, 1));
+    for (const m of [CityMat.road, CityMat.inter, CityMat.jct, CityMat.plain]) { m.roughness = rough; m.metalness = met; m.envMapIntensity = envI; }
+  }
   const tint = lerp(0.3, 1.0, wDay + wDusk * 0.6); SmokeFX.mat.uniforms.tint.value.set(tint, tint, tint * 1.04);
   // sky follows camera
   Sky.mesh.position.copy(camera.position);
@@ -12828,7 +12830,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { CityMat, Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);
