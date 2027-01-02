@@ -5092,8 +5092,15 @@ function groundY(x, z) {
 }
 
 // ---------------------------------------------------------------- canvas textures
-function makeTex(w, h, draw, { repeat = true, srgb = true, aniso = true } = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
+const TOUCH_DEV = (navigator.maxTouchPoints || 0) > 0;
+function texBlank(c) { try { const g = c.getContext('2d'); for (const [fx, fy] of [[0.5, 0.5], [0.13, 0.31], [0.83, 0.71]]) if (g.getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data[3] > 0) return false; return true; } catch (e) { return false; } }
+// `big`: large opaque road textures. Phones that cannot allocate them (canvas comes back blank -> road renders as a flat pale sheet) get a half/quarter-size copy; drawing stays in logical w*h units.
+function makeTex(w, h, draw, { repeat = true, srgb = true, aniso = true, big = false } = {}) {
+  let c, sc = big && TOUCH_DEV && w * h >= 1024 * 1024 ? 0.5 : 1;
+  for (let n = 0; n < 3; n++) {
+    c = document.createElement('canvas'); c.width = Math.max(16, Math.round(w * sc)); c.height = Math.max(16, Math.round(h * sc)); const g = c.getContext('2d'); g.setTransform(c.width / w, 0, 0, c.height / h, 0, 0); draw(g, w, h);
+    if (!big || !texBlank(c)) break; sc /= 2;
+  }
   const t = new THREE.CanvasTexture(c); if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.encoding = THREE.sRGBEncoding;
   if (aniso) t.anisotropy = maxAniso; return t;
 }
@@ -5152,7 +5159,7 @@ function buildTextures() {
     for (const s of [-1, 1]) { wornPaint(g, '#d2d2cb', w / 2 + s * 3.5 * px - 0.08 * px, 0, 0.16 * px, 3 * py, B); wornPaint(g, '#d2d2cb', w / 2 + s * 6.7 * px - 0.08 * px, 0, 0.16 * px, h, B); }
     g.fillStyle = 'rgba(0,0,0,0.22)'; for (let i = 0; i < 5; i++) { g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 40, 1.2); }
     g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(0, 0, 0.35 * px, h); g.fillRect(w - 0.35 * px, 0, 0.35 * px, h); // dirty gutter band along both kerbs
-  });
+  }, { big: true });
   // --- intersection overlay 24x24 m
   Tex.inter = makeTex(1024, 1024, (g, w, h) => {
     const m = w / 24; paintAsphalt(g, w, h, m, m, { blots: 90, cracks: 12, patches: 2, oil: 6 });
@@ -5170,8 +5177,8 @@ function buildTextures() {
       for (let x = -6.6; x < 6.6; x += 1.0) wr('#dedcd6', x * m, -9.7 * m, 0.55 * m, 2.4 * m);
       g.restore();
     }
-  });
-  Tex.plain = makeTex(512, 512, (g, w, h) => paintAsphalt(g, w, h, 16, 16, { blots: 50, cracks: 3, patches: 1, oil: 1 }));
+  }, { big: true });
+  Tex.plain = makeTex(512, 512, (g, w, h) => paintAsphalt(g, w, h, 16, 16, { blots: 50, cracks: 3, patches: 1, oil: 1 }), { big: true });
   // --- T-junction mouth: 26 m across x 14 m along (40 px/m). Asphalt cut to the lane + flared kerb returns, edge lines following the flare, centre line and a stop line on the approaching (right) side.
   Tex.jct = makeTex(1040, 560, (g, w, h) => {
     const m = 40, X = u => (u + 13) * m, Y = y => y * m, B = [45, 47, 53];
@@ -5182,7 +5189,7 @@ function buildTextures() {
     for (const sd of [-1, 1]) { g.strokeStyle = 'rgba(214,214,207,0.92)'; g.lineWidth = 0.165 * m; g.beginPath(); g.moveTo(X(sd * 6.89), Y(0)); g.lineTo(X(sd * 6.89), Y(5)); g.bezierCurveTo(X(sd * 6.89), Y(9), X(sd * 11.9), Y(8), X(sd * 11.9), Y(13)); g.stroke(); }
     wr('#dedcd6', 0.31, 11.0, 6.5, 0.46);
     g.fillStyle = 'rgba(0,0,0,0.10)'; g.fillRect(0, 0, w, h);
-  });
+  }, { big: true });
   Tex.walk = makeTex(256, 256, (g, w, h) => {
     g.fillStyle = '#9a9a96'; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 255, 0.08);
     g.strokeStyle = 'rgba(40,40,40,0.55)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
@@ -5191,7 +5198,7 @@ function buildTextures() {
     g.fillStyle = '#4c7a38'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 9000; i++) { const v = Math.random(); g.fillStyle = `rgba(${40 + v * 60},${90 + v * 80},${30 + v * 30},0.35)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 4 + Math.random() * 5); }
   });
-  Tex.asphalt = makeTex(512, 512, (g, w, h) => { Tex.paintAsphalt ? Tex.paintAsphalt(g, w, h, 16, 16, { base: [50, 52, 58], blots: 50, cracks: 6, patches: 2, oil: 3 }) : (g.fillStyle = '#34363c', g.fillRect(0, 0, w, h), speckle(g, w, h, 14000, 255, 0.08)); });
+  Tex.asphalt = makeTex(512, 512, (g, w, h) => { Tex.paintAsphalt ? Tex.paintAsphalt(g, w, h, 16, 16, { base: [50, 52, 58], blots: 50, cracks: 6, patches: 2, oil: 3 }) : (g.fillStyle = '#34363c', g.fillRect(0, 0, w, h), speckle(g, w, h, 14000, 255, 0.08)); }, { big: true });
   Tex.parking = makeTex(512, 512, (g, w, h) => { g.fillStyle = '#34363c'; g.fillRect(0, 0, w, h); speckle(g, w, h, 14000, 255, 0.08); g.fillStyle = '#d0d0cc'; for (let i = 0; i <= 8; i++) g.fillRect(i * w / 8 - 2, 0, 4, h * 0.55); });
   Tex.pool = makeTex(128, 128, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,0.85)'); r.addColorStop(0.35, 'rgba(255,255,255,0.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }, { repeat: false, aniso: false });
   Tex.sprite = makeTex(64, 64, (g, w, h) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, { repeat: false, aniso: false });
