@@ -12793,7 +12793,16 @@ const GpuProbe = {
     return o;
   },
   report() { if (!this.info || this.done >= 2 || !Net.online) return false; this.done++; Net.send({ t: 'diag', d: this.info }); return true; },
-  start() { setTimeout(() => { this.go().then(() => { let n = 0; const iv = setInterval(() => { if (this.report() || ++n > 20) clearInterval(iv); }, 6000); }).catch(e => { try { console.warn('probe fail', e); } catch (_) {} }); }, 9000); },
+  // passive, render-free report: GPU name, WebGL version, console errors and any shader program the driver refused to compile
+  passive() {
+    const o = { gl: (GPU && GPU.name || '').slice(0, 90), v: renderer.capabilities.isWebGL2 ? 2 : 1, q: Settings.quality + (Settings.lite ? '+lite' : '') + (Settings.noShadow ? '+nosh' : '') + '@' + Settings.scale, mt: renderer.capabilities.maxTextureSize, tx: renderer.info.memory.textures, geo: renderer.info.memory.geometries, dpr: window.devicePixelRatio, ua: (navigator.userAgent || '').slice(0, 110), errs: this.errs.slice(0, 8) };
+    try { const ps = renderer.info.programs || []; o.pr = ps.length; o.badProg = ps.filter(p => p.diagnostics && p.diagnostics.runnable === false).slice(0, 3).map(p => ({ n: p.name, l: String(p.diagnostics.programLog || '').slice(0, 160), f: String((p.diagnostics.fragmentShader && p.diagnostics.fragmentShader.log) || '').slice(0, 260), v: String((p.diagnostics.vertexShader && p.diagnostics.vertexShader.log) || '').slice(0, 160) })); } catch (e) { o.perr = String(e).slice(0, 80); }
+    try { const T = [['road', CityMat.road], ['inter', CityMat.inter], ['plain', CityMat.plain], ['jct', CityMat.jct]]; o.tex = T.map(([k, m]) => k + ':' + (m.map && m.map.image ? m.map.image.width + 'x' + m.map.image.height : 'none')).join(' '); } catch (e) { }
+    this.info = o; return o;
+  },
+  start() { // no rendering here: only reads state. (The active probe() above is never run automatically.)
+    let n = 0; const iv = setInterval(() => { n++; if (n === 3 || n === 8) { this.passive(); this.done = 0; this.report(); } if (n > 10) clearInterval(iv); }, 10000); },
+  startActive() { setTimeout(() => { this.go().then(() => { let n = 0; const iv = setInterval(() => { if (this.report() || ++n > 20) clearInterval(iv); }, 6000); }).catch(e => { try { console.warn('probe fail', e); } catch (_) {} }); }, 9000); },
 };
 GpuProbe.hook();
 // ---- 09_main.js
