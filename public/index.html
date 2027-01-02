@@ -12549,8 +12549,8 @@ const Gauge = {
 const $ = id => document.getElementById(id);
 const KEYS_HTML = [['W A S D', 'เดิน / ขับ'], ['Shift', 'วิ่งเร็ว'], ['Ctrl / C', 'ย่อตัว'], ['Space', 'กระโดด / เบรกมือ'], ['เมาส์', 'หมุนกล้อง'], ['คลิกซ้าย', 'ยิง / ต่อย'], ['คลิกขวา', 'เล็ง'], ['1-5 / ล้อเมาส์', 'เปลี่ยนอาวุธ'], ['R', 'รีโหลด / เปลี่ยนวิทยุ(ในรถ)'], ['F', 'ขึ้น-ลงรถ / ปล้นรถ'], ['E', 'เปิดร้าน / ตลาด / โรงรถ (เมื่อยืนในจุดนั้น)'], ['กดค้าง B', 'พูดผ่านไมค์ (ได้ยินเฉพาะคนที่อยู่ใกล้)'], ['V', 'เปลี่ยนมุมกล้องรถ'], ['H', 'บีบแตร'], ['L', 'ไฟหน้า'], [', . J', 'ไฟเลี้ยวซ้าย / ขวา / ไฟฉุกเฉิน (ในรถ)'], ['M / Tab', 'แผนที่ + ปักหมุด'], ['ลูกศร ซ้าย/ขวา', 'หมุนกล้อง (สำรอง)'], ['I', 'กระเป๋า (กิน/ดื่ม/ทิ้ง)'], ['K', 'โทรศัพท์ (ต้องซื้อก่อน)'], ['N', 'รับของเด็กใหม่ (ที่กล่องกลางเมือง)'], ['B', 'เปิดเมนูร้าน/ตลาด/โรงรถ/คราฟ'], ['G (กดค้าง)', 'เก็บผลผลิต/ขุดแร่ · ตกปลา'], ['T / Enter', 'แชต (ออนไลน์)'], ['กดค้าง P', 'รายชื่อผู้เล่น (ออนไลน์)'], ['U', 'เข้าเวร / ออกเวร (เข้าเวรได้เฉพาะที่ทำงานของอาชีพตัวเอง: หมอ=โรงพยาบาล ตำรวจ=สถานีตำรวจ ช่าง=อู่)'], ['Q / Z', 'สกิลอาชีพ: ตำรวจ Q กุญแจมือ · Z ใบสั่ง / หมอ Q รักษา-ชุบชีวิต / ช่าง Q ซ่อมรถ'], ['Esc', 'หยุดเกม']].map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('');
 const MapImg = { c: null, cityC: null, R: 0, k: 1, S: 2048, Mc: 0, kc: 1, built: false };
-function buildMapImage() {
-  const S = MapImg.S, R = WORLD, k = S / (2 * R), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); MapImg.R = R; MapImg.k = k; MapImg.c = c;
+function buildMapImage(B) { // B = backing canvas size (logical map space stays MapImg.S, so a smaller B just means lower resolution on weak phones)
+  B = B || MapImg.S; const S = MapImg.S, R = WORLD, k = S / (2 * R), c = document.createElement('canvas'); c.width = c.height = B; const g = c.getContext('2d'); g.setTransform(B / S, 0, 0, B / S, 0, 0); MapImg.R = R; MapImg.k = k; MapImg.c = c; MapImg.B = B;
   // ---- terrain (Los Santos / San Andreas flat radar palette with hillshade)
   const T = 1024, tc = document.createElement('canvas'); tc.width = tc.height = T; const tg = tc.getContext('2d'), im = tg.createImageData(T, T), D = im.data, kt = T / (2 * R);
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -12581,7 +12581,7 @@ function buildMapImage() {
     g.fillStyle = '#c9c9bf'; g.beginPath(); g.arc(X(ox + 54), Z(oz - 30), 11 * k, 0, TAU); g.fill(); g.fillStyle = '#d9b429'; g.font = '700 ' + Math.round(14 * k) + 'px sans-serif'; g.textAlign = 'center'; g.fillText('H', X(ox + 54), Z(oz - 30) + 5 * k);
     g.fillStyle = '#cdcbc1'; for (const q of [16, 26]) { g.beginPath(); g.arc(X(ox + q), Z(oz - 14), 3.3 * k, 0, TAU); g.fill(); } }
   // ---- city detail
-  const Mc = HALF + ROAD / 2 + 10, Sc = 2048, kc = Sc / (2 * Mc), cc = document.createElement('canvas'); cc.width = cc.height = Sc; const cg = cc.getContext('2d'); MapImg.cityC = cc; MapImg.Mc = Mc; MapImg.kc = kc;
+  const Mc = HALF + ROAD / 2 + 10, Sc = 2048, kc = Sc / (2 * Mc), cc = document.createElement('canvas'); cc.width = cc.height = Math.min(B, Sc); const cg = cc.getContext('2d'); cg.setTransform(cc.width / Sc, 0, 0, cc.width / Sc, 0, 0); MapImg.cityC = cc; MapImg.Mc = Mc; MapImg.kc = kc;
   const Xc = x => (Mc - x) * kc, Zc = z => (Mc - z) * kc;
   cg.fillStyle = '#a9c488'; cg.fillRect(0, 0, Sc, Sc); cg.fillStyle = '#ece9de'; for (let i = 0; i < CITY_N; i++) for (let j = 0; j < CITY_N; j++) if (CityMask.blk[i][j]) cg.fillRect(Xc(roadC(i + 1) + ROAD / 2), Zc(roadC(j + 1) + ROAD / 2), (CELL + ROAD) * kc, (CELL + ROAD) * kc);
   const colT = { tower: '#a9acb8', plaza: '#d9d0ae', down: '#b3b5bf', mid: '#a6a89f', houses: '#b8bd98', park: '#8db36c', green: '#8db36c', lot: '#a8a8a2', stunt: '#d98b55', gunshop: '#a9a49a', garage: '#a9a49a' };
@@ -12592,6 +12592,14 @@ function buildMapImage() {
   for (const pass of [0, 1]) for (const b of []) { cg.strokeStyle = pass ? '#ece9de' : '#6b685c'; cg.lineWidth = (pass ? ROAD - 3 : ROAD + 1) * kc; cg.lineJoin = 'round'; cg.lineCap = 'round'; cg.beginPath(); b.pts.forEach((p, q) => q ? cg.lineTo(Xc(p[0]), Zc(p[1])) : cg.moveTo(Xc(p[0]), Zc(p[1]))); cg.stroke(); }
   g.drawImage(cc, X(Mc), Z(Mc), 2 * Mc * k, 2 * Mc * k);
   MapImg.built = true;
+}
+function mapBlank(cv) { try { const g = cv.getContext('2d'), d = g.getImageData(cv.width >> 1, cv.height >> 1, 1, 1).data; return d[3] === 0; } catch (e) { return false; } }
+function mapOK() { return !!(MapImg.c && MapImg.cityC && !mapBlank(MapImg.c) && !mapBlank(MapImg.cityC)); }
+// builds the map image; on phones that cannot allocate big canvases (blank/throwing canvas) it steps down 2048 -> 1536 -> 1024 -> 512
+function buildMapImageSafe(maxB) {
+  const touch = (navigator.maxTouchPoints || 0) > 0, seq = [2048, 1536, 1024, 512].filter(b => b <= (maxB || (touch ? 1536 : 2048)));
+  for (const b of seq) { try { buildMapImage(b); if (mapOK()) return b; } catch (e) { try { console.warn('map build failed at', b, e); } catch (_) {} } }
+  MapImg.built = false; return 0;
 }
 function drawMapBase(g, ox, oy, sc) { // draws the world map + hi-res city; (ox,oy) = top-left of the world canvas in current space, sc = scale
   g.drawImage(MapImg.c, ox, oy, MapImg.S * sc, MapImg.S * sc); const cx = ox + (MapImg.R - MapImg.Mc) * MapImg.k * sc, cs = 2 * MapImg.Mc * MapImg.k * sc; g.drawImage(MapImg.cityC, cx, oy + (MapImg.R - MapImg.Mc) * MapImg.k * sc, cs, cs);
@@ -12665,7 +12673,7 @@ const MapUI = {
   centerOnPlayer() { const P = Game.player, x = P.car ? P.car.x : P.x, z = P.car ? P.car.z : P.z, k = MapImg.k, R = MapImg.R; if (this.zoom < 3) { this.zoom = 3; this.s = this.s0 * this.zoom; } this.cu = (R - x) * k; this.cv = (R - z) * k; this.clampView(); },
   toWorld(sx, sy) { const k = MapImg.k, R = MapImg.R, s = this.s; return [R - ((sx - this.w / 2) / s + this.cu) / k, R - ((sy - this.h / 2) / s + this.cv) / k]; },
   toScreen(x, z) { const k = MapImg.k, R = MapImg.R, s = this.s; return [this.w / 2 + ((R - x) * k - this.cu) * s, this.h / 2 + ((R - z) * k - this.cv) * s]; },
-  show(v) { this.open = v; $('map').classList.toggle('hidden', !v); if (v) { this.layout(); if (document.exitPointerLock) document.exitPointerLock(); } else { this.drag = null; if (Game.state === 'play') lockPointer(); } },
+  show(v) { this.open = v; $('map').classList.toggle('hidden', !v); if (v) { if (!mapOK()) buildMapImageSafe(Math.max(512, (MapImg.B || 2048) / 2)); this.layout(); if (document.exitPointerLock) document.exitPointerLock(); } else { this.drag = null; if (Game.state === 'play') lockPointer(); } },
   draw() {
     const g = this.g; g.fillStyle = '#7d9fc4'; g.fillRect(0, 0, this.w, this.h); g.save(); g.translate(this.w / 2 - this.cu * this.s, this.h / 2 - this.cv * this.s); g.scale(this.s, this.s); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; drawMapBase(g, 0, 0, 1); g.restore();
     strokeRoute(g, p => this.toScreen(p[0], p[1]), 5 + Math.min(4, this.zoom * 0.5), '#32e6ff');
@@ -12807,7 +12815,7 @@ function boot() {
   { const g = $('gpuName'); if (g) g.textContent = 'การ์ดจอที่เบราว์เซอร์เห็น: ' + (GPU.name || 'ไม่ทราบ') + (GPU.soft ? ' (ซอฟต์แวร์ = ช้า)' : ''); }
   buildSky(); FX.init(); Skids.init(); buildTerrain(); buildCity(); buildOuterWorld(); buildRain(); Combat.init(); Pickups.init(); Markers.init(); applyQuality();
   const P = new Player(); Game.player = P; const sp = SPAWN_P(); P.place(sp[0], sp[1], PI * 0.5); Cam.yaw = P.h; P.human.update(0.016, camera.position);
-  Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImage(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
+  Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImageSafe(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
   { const sq = $('sQuality'); sq.setAttribute('data-quality', '1'); QualityUI.refresh(); sq.onchange = e => QualityUI.set(e.target.value);
     const bind = (id, get, fn, isChk) => { const el = $(id); if (isChk) { el.checked = !!get(); el.onchange = () => { fn(el.checked); try { Game.save(); } catch (e) { } }; } else { el.value = get(); el.oninput = () => fn(+el.value); el.onchange = () => { try { Game.save(); } catch (e) { } }; } };
     $('sSens').value = Settings.sens; $('sSens').oninput = e => { Settings.sens = +e.target.value; }; $('sVol').value = Settings.volume; $('sVol').oninput = e => Sound.setVolume(+e.target.value); $('sVoice').value = Prox.vol; $('sVoice').oninput = e => Prox.setVol(+e.target.value);
