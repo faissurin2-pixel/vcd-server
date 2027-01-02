@@ -6031,7 +6031,7 @@ function buildOuterWorld() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx);
   // winding: make sure faces point up
   const ia = g.index.array; { const p = g.attributes.position; const ax = p.getX(ia[0]), az = p.getZ(ia[0]), bx = p.getX(ia[1]), bz = p.getZ(ia[1]), cx = p.getX(ia[2]), cz = p.getZ(ia[2]); const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az); if (ny < 0) for (let t = 0; t < ia.length; t += 3) { const tmp = ia[t + 1]; ia[t + 1] = ia[t + 2]; ia[t + 2] = tmp; } }
-  const hm = CityMat.road.clone(); hm.polygonOffset = true; hm.polygonOffsetFactor = -3; hm.polygonOffsetUnits = -3; const m = new THREE.Mesh(g, hm); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+  const hm = CityMat.road.clone(); CityMat.roadX = CityMat.roadX || []; CityMat.roadX.push(hm); hm.polygonOffset = true; hm.polygonOffsetFactor = -3; hm.polygonOffsetUnits = -3; const m = new THREE.Mesh(g, hm); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
   // T-junction mouths: the side road's last 13 m are re-paved with a flared mouth (no centre line running into the main road)
   { const pos2 = [], nor2 = [], uv2 = [], idx2 = []; const NU = 8, NV = 7;
     for (const rd of TerrainG.roads) if (rd.join) { const P = rd.pts, n = P.length, e = P[n - 1], a = P[n - 2]; let tx = e[0] - a[0], tz = e[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl; if (landW(e[0], e[1]) < 70) continue; const rx = -tz, rz = tx, base = pos2.length / 3;
@@ -6401,7 +6401,7 @@ function updateAtmos(dt, focus) {
   { // wet-road sheen: kept gentle (and off in lite mode / at night) so rain never washes the asphalt texture out to a flat pale sheet
     const sheen = Settings.lite ? 0 : A.wet, rough = lerp(0.93, 0.55, sheen), met = sheen * 0.1, envI = lerp(0.9, 0.7, sheen) * lerp(0.2, 1, clamp(A.dayF, 0, 1));
     const glow = 1.7 * clamp(A.nightF, 0, 1); // night visibility: asphalt keeps a faint self-lit version of its own texture so lane markings stay readable without reflections or headlights
-    for (const m of [CityMat.road, CityMat.inter, CityMat.jct, CityMat.plain]) {
+    for (const m of [CityMat.road, CityMat.inter, CityMat.jct, CityMat.plain, ...(CityMat.roadX || [])]) {
       m.roughness = rough; m.metalness = met; m.envMapIntensity = envI;
       if (m.map && !m.emissiveMap) { m.emissiveMap = m.map; m.needsUpdate = true; }
       m.emissive.setScalar(glow);
@@ -12842,7 +12842,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { CityMat, Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { applyQuality, CityMat, Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);
