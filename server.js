@@ -737,6 +737,7 @@ function onMessage(c, raw) {
     case 'bank': bankInfo(c); break;
     case 'tx': taxiMsg(c, m); break;
     case 'lb': lbSend(c); break;
+    case 'diag': { if (now - (c.lastDiag || 0) < 30000) return; c.lastDiag = now; try { console.log('[DIAG]', c.u ? c.u.name || c.u : '?', JSON.stringify(m.d).slice(0, 1800)); } catch (e) { } break; }
     case 'bye': { c.ws.close(); break; }
   }
 }

@@ -12749,6 +12749,53 @@ Game.load = function () { try { const s = JSON.parse(localStorage.getItem('vcd_s
 function applySave(s) { RP.load(s && s.rp); Fashion.load(s && s.look); if (!s) { RP.spawnNew(); return; } Game.money = s.rp ? (s.money || 0) : 0; Game.bank = s.rp ? (s.bank | 0) : 0; /* old saves (before the RP economy) restart from $0 */ Game.packages = s.packages || 0; Game.kills = s.kills || 0; Game.missions = s.missions || 0; if (typeof s.time === 'number') Atmos.time = s.time; if (s.weapons && s.wv >= 2) /* saves from before the gun-shop-only rule (no wv) lose their guns once */ for (const k in s.weapons) { if (WeaponDefs[k]) Game.player.weapons[k] = { mag: s.weapons[k][0], reserve: s.weapons[k][1] }; } RP.spawnNew(); }
 function onLockChange(locked) { if (!locked && Game.state === 'play' && !MapUI.open && !ShopUI.open && !RPUI.open && !Net.chatOpen && !Game.over) { Game.paused = true; $('pause').classList.remove('hidden'); } }
 
+// ---- 08z_gpuprobe.js
+// ---------------------------------------------------------------- GPU road probe
+// Renders each road material on a tiny off-screen quad ON THE PLAYER'S OWN GPU and reads the pixels back. If the textured asphalt comes out
+// (almost) black/flat while a control texture is fine, the road textures are not reaching the GPU properly -> walk a fallback ladder
+// (no mipmaps / no anisotropy -> simple Lambert material) and re-probe. The result is also sent to the server log for diagnosis.
+const GpuProbe = {
+  errs: [], done: 0, info: null,
+  hook() { if (this.hooked) return; this.hooked = true; try { const oe = console.error; console.error = (...a) => { try { if (this.errs.length < 12) this.errs.push(a.map(x => String(x && x.message || x)).join(' ').slice(0, 220)); } catch (_) {} return oe.apply(console, a); }; window.addEventListener('error', e => { if (this.errs.length < 12) this.errs.push('E:' + String(e.message).slice(0, 200)); }); } catch (e) { } },
+  mats() { return [['road', CityMat.road], ['inter', CityMat.inter], ['plain', CityMat.plain], ['jct', CityMat.jct], ...(CityMat.roadX || []).slice(0, 1).map(m => ['roadX', m])].filter(x => x[1]); },
+  measure(mat) {
+    const rt = new THREE.WebGLRenderTarget(32, 32, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const sc = new THREE.Scene(), am = new THREE.AmbientLight(0xffffff, 3), dl = new THREE.DirectionalLight(0xffffff, 3); dl.position.set(0, 1, 0.3); sc.add(am, dl);
+    const m = mat.clone(); m.emissive.setScalar(0); m.envMapIntensity = 0; m.polygonOffset = false; m.roughness = 1; m.metalness = 0; m.side = THREE.DoubleSide;
+    const pg = new THREE.PlaneGeometry(6, 6); pg.rotateX(-Math.PI / 2); const me = new THREE.Mesh(pg, m); me.frustumCulled = false; sc.add(me);
+    const cam = new THREE.OrthographicCamera(-3, 3, 3, -3, 0.1, 50); cam.position.set(0, 10, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    const old = renderer.getRenderTarget(), oldTM = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+    let r = null;
+    try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); const px = new Uint8Array(32 * 32 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 32, 32, px); let s = 0, s2 = 0, n = 0; for (let i = 0; i < px.length; i += 4) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; s += v; s2 += v * v; n++; } const mean = s / n; r = [Math.round(mean * 10) / 10, Math.round(Math.sqrt(Math.max(0, s2 / n - mean * mean)) * 10) / 10]; } catch (e) { r = 'ERR ' + String(e).slice(0, 80); }
+    renderer.setRenderTarget(old); renderer.toneMapping = oldTM; rt.dispose(); pg.dispose(); m.dispose();
+    return r;
+  },
+  control() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#505050'; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const m = new THREE.MeshStandardMaterial({ map: t }); const r = this.measure(m); t.dispose(); return r; },
+  run() {
+    const o = { gl: (GPU && GPU.name || '').slice(0, 90), v: renderer.capabilities.isWebGL2 ? 2 : 1, q: Settings.quality + (Settings.lite ? '+lite' : '') + (Settings.noShadow ? '+nosh' : '') + '@' + Settings.scale, mt: renderer.capabilities.maxTextureSize, an: renderer.capabilities.getMaxAnisotropy && renderer.capabilities.getMaxAnisotropy(), tx: renderer.info.memory.textures, pr: renderer.info.programs ? renderer.info.programs.length : -1, dpr: window.devicePixelRatio };
+    try { o.ctl = this.control(); o.m = {}; for (const [k, m] of this.mats()) o.m[k] = this.measure(m); } catch (e) { o.err = String(e).slice(0, 120); }
+    const bad = Array.isArray(o.ctl) && o.ctl[0] > 20 && Object.values(o.m).some(v => Array.isArray(v) && (v[0] < 0.35 * o.ctl[0] * 0.6 || v[0] < 6));
+    o.bad = bad; this.info = o; return o;
+  },
+  fix(level) {
+    const ms = this.mats().map(x => x[1]); const seen = new Set();
+    if (level === 1) { for (const m of ms) { const t = m.map; if (!t || seen.has(t)) continue; seen.add(t); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; t.needsUpdate = true; if (m.emissiveMap) m.emissiveMap = null; m.needsUpdate = true; } }
+    if (level === 2) { // upload the pixels as raw data instead of through the (GPU-accelerated) canvas path
+      const map = new Map(); for (const m of ms) { const t = m.map; if (!t || !t.image || !t.image.getContext) continue; if (!map.has(t)) { const c = t.image, w = c.width, h = c.height; let d; try { d = c.getContext('2d').getImageData(0, 0, w, h); } catch (e) { continue; } const src = d.data, out = new Uint8Array(src.length); for (let y = 0; y < h; y++) out.set(src.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4); const n = new THREE.DataTexture(out, w, h, THREE.RGBAFormat); n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.encoding = THREE.sRGBEncoding; n.generateMipmaps = true; n.minFilter = THREE.LinearMipmapLinearFilter; n.magFilter = THREE.LinearFilter; n.anisotropy = t.anisotropy; n.needsUpdate = true; map.set(t, n); } m.map = map.get(t); m.needsUpdate = true; }
+    }
+    if (level === 3) { const rep = new Map(); const get = m => { if (!rep.has(m)) { const n = new THREE.MeshLambertMaterial({ map: m.map, color: 0xffffff, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits, transparent: m.transparent, side: m.side }); rep.set(m, n); } return rep.get(m); }; scene.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && ms.includes(o.material)) o.material = get(o.material); }); }
+  },
+  async go() {
+    let o = this.run(), lvl = 0;
+    while (o.bad && lvl < 3) { lvl++; this.fix(lvl); await new Promise(r => setTimeout(r, 300)); o = this.run(); o['after' + lvl] = o.m; o.fixLevel = lvl; }
+    o.errs = this.errs.slice(0, 8); this.info = o;
+    try { console.log('[gpuprobe]', JSON.stringify(o)); } catch (e) { }
+    return o;
+  },
+  report() { if (!this.info || this.done >= 2 || !Net.online) return false; this.done++; Net.send({ t: 'diag', d: this.info }); return true; },
+  start() { setTimeout(() => { this.go().then(() => { let n = 0; const iv = setInterval(() => { if (this.report() || ++n > 20) clearInterval(iv); }, 6000); }).catch(e => { try { console.warn('probe fail', e); } catch (_) {} }); }, 9000); },
+};
+GpuProbe.hook();
 // ---- 09_main.js
 // ============================================================================
 //  MAIN: boot + game loop
@@ -12829,7 +12876,7 @@ function boot() {
   { const g = $('gpuName'); if (g) g.textContent = 'การ์ดจอที่เบราว์เซอร์เห็น: ' + (GPU.name || 'ไม่ทราบ') + (GPU.soft ? ' (ซอฟต์แวร์ = ช้า)' : ''); }
   buildSky(); FX.init(); Skids.init(); buildTerrain(); buildCity(); buildOuterWorld(); buildRain(); Combat.init(); Pickups.init(); Markers.init(); applyQuality();
   const P = new Player(); Game.player = P; const sp = SPAWN_P(); P.place(sp[0], sp[1], PI * 0.5); Cam.yaw = P.h; P.human.update(0.016, camera.position);
-  Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImageSafe(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); Atmos.time = saved ? Atmos.time : 17.2;
+  Missions.init(); MilBase.init(); Shops.init(); RPUI.init(); Phone.init(); AdminUI.init(); RPWorld.init(); buildMapImageSafe(); scatterPickups(); applySave(saved); HUD.init(); Net.init(); GpuProbe.start(); Atmos.time = saved ? Atmos.time : 17.2;
   { const sq = $('sQuality'); sq.setAttribute('data-quality', '1'); QualityUI.refresh(); sq.onchange = e => QualityUI.set(e.target.value);
     const bind = (id, get, fn, isChk) => { const el = $(id); if (isChk) { el.checked = !!get(); el.onchange = () => { fn(el.checked); try { Game.save(); } catch (e) { } }; } else { el.value = get(); el.oninput = () => fn(+el.value); el.onchange = () => { try { Game.save(); } catch (e) { } }; } };
     $('sSens').value = Settings.sens; $('sSens').oninput = e => { Settings.sens = +e.target.value; }; $('sVol').value = Settings.volume; $('sVol').oninput = e => Sound.setVolume(+e.target.value); $('sVoice').value = Prox.vol; $('sVoice').oninput = e => Prox.setVol(+e.target.value);
@@ -12842,7 +12889,7 @@ function boot() {
   // warm-up traffic so the city looks alive on the menu
   for (let k = 0; k < 10; k++) { Traffic.update(0.3); Peds.update(0.2); Peds.t = 0; } Peds.t = 0; Peds.update(0.2); ParkedMgr.t = 0; ParkedMgr.update(1);
   Game.state = 'menu'; $('loadmsg').textContent = ''; requestAnimationFrame(frame); window.__booted = true; { const bt = $('boot'); if (bt) { window.__bp && __bp(100, 'พร้อมแล้ว'); requestAnimationFrame(() => { bt.classList.add('done'); setTimeout(() => bt.remove(), 600); }); } }
-  window.__api = { applyQuality, CityMat, Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
+  window.__api = { GpuProbe, applyQuality, CityMat, Blocks, TerrainG, CityMask, Nav, Air, AIR, Drag, DRAG, ENGINE_SRC, ENGINE_SPECS, Gauge, JAIL_CELL, STATION, Prox, Voice, Phone, weaponMesh, GunMeta, GunProc, gunInfo, GunModels, AdminUI, TuneUI, SpeedCfg, TuneLib, NosHud, Shops, Ride, BikeModels, BIKE_SPECS, Career, CAREER, RP, RPUI, Net, Fashion, FA_ITEM, FA_SKIN, FaFit, RemotePlayer, WeaponDefs, Shops, ShopUI, RoadNet, stepCar, Actor, Human, AnimLib, Car, MilModels, Game, Player, Cam, Input, Cars, Actors, Wanted, Missions, Traffic, Peds, Police, Pickups, Combat, Hooks, Nav, sim, camera, renderer, scene, THREE, Atmos, Settings, endOver, CarModels, CarTypes, MapUI, TerrainG, landD, terrainH, groundY, TOWNS, MilBase, MIL, Colliders, RP, RPUI, RPWorld, RPD, Sound, FX, Gov, QualityUI, Phone, Voice, AdminUI };
 }
 function startGame() { Sound.init(); Gov.reset(); Game.state = 'play'; Game.paused = false; $('start').classList.add('hidden'); $('hud').classList.remove('hidden'); lockPointer(); Radio.on = true; Radio.station = 1; Game.fadeIn = 1; Game.notify(RP.starter ? 'ยินดีต้อนรับกลับสู่ VICE CITY — I กระเป๋า · K โทรศัพท์ · B ใช้บริการร้านค้า · G ทำงาน' : 'ยินดีต้อนรับ! เดินไปที่กล่องของขวัญตรงหน้า แล้วกด N รับ $20,000 + Mustang', 'info'); Game.banner('VICE CITY DRIFT', 'ขับ ยิง ภารกิจ — ไปที่ M บนแผนที่', 'start'); }
 window.__bp && __bp(96, 'กำลังเตรียมโมเดลรถและตัวละคร…', 98);
